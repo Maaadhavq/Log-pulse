@@ -76,3 +76,4 @@ def test_bad_sources_and_token(monkeypatch):
         ok = c.post("/api/logs", json={"source": "a.log", "lines": ["x"]}, headers={"X-API-Key": "t0ken"})
         assert ok.status_code == 202
         assert c.get("/api/status").status_code == 200  # reads stay open
+        assert c.get("/", follow_redirects=False).headers["location"] == "/docs"

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from . import store, trace
@@ -90,6 +91,10 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
         return {"analyzed": res is not None, "run": res, "status": spool.status()}
 
     # ------------------------------------------------------------------ read
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse("/docs")
+
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True}

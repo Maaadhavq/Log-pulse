@@ -1,0 +1,54 @@
+# LogPulse settings. Defaults live in src/logpulse/settings.py; values here override them.
+# Change a value only with a DECISIONS.md line (CLAUDE.md §4).
+
+windows:
+  target_min: 150        # aim for 150-400 windows over the timeline
+  target_max: 400
+  min_seconds: 10
+  max_seconds: 3600
+
+baseline:
+  fraction: 0.35         # quietest contiguous 35 % of the timeline
+  mode: quietest         # quietest | earliest
+
+drain:
+  sim_th: 0.7            # report §8: masking + sim 0.7 + depth 5 = 0.811 grouping accuracy
+  depth: 5
+  max_children: 100
+
+detectors:
+  z_threshold: 3.5
+  z_extreme: 6.0
+  min_logs_for_rate: 3   # skip rate z-scores on windows with fewer lines
+  rare_max_count: 1      # a template seen at most this often in the baseline is "rare"
+  pca_variance: 0.95
+  pca_quantile: 0.995
+  iforest_contamination: 0.02
+  ngram_history: 10
+  ngram_topk: 9
+  random_state: 42
+
+fusion:
+  min_votes: 2
+
+evidence:
+  min_lines: 3
+  max_lines: 10
+
+correlation:
+  window_slack: 2
+  max_zooms: 3
+
+risk:
+  high: 70
+  medium: 40
+
+llm:
+  max_calls_per_run: 10
+  timeout_s: 20
+  retries: 1
+
+ingest:
+  chunk_lines: 100000
+  sniff_lines: 200
+  max_line_chars: 20000

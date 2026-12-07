@@ -1,0 +1,132 @@
+"""CLI: python -m logpulse <command>. Commands that must keep working on main are listed in CLAUDE.md §6."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+
+def _print_run(res: dict) -> None:
+    p = res.get("profile") or {}
+    la = (res.get("summaries") or {}).get("log_analysis") or {}
+    print(f"run {res['run_id']}  status={res['status']}  engine={res['engine']}  llm_calls={res['llm_calls']}")
+    print(f"  files={p.get('n_files')} formats={p.get('formats')}")
+    print(f"  lines={p.get('n_lines')} events={p.get('n_events')} parse_rate={p.get('parse_rate')} "
+          f"ts_rate={p.get('ts_rate')} templates={p.get('n_templates')}")
+    print(f"  time={p.get('time_start')} .. {p.get('time_end')}  services={list((p.get('services') or {}))[:6]}")
+    print(f"  anomalies={la.get('n_anomalies')} window_s={la.get('window_s')}")
+    for name in ("correlation", "prediction", "advisor"):
+        out = (res.get("summaries") or {}).get(name) or {}
+        print(f"  {name}: " + json.dumps({k: v for k, v in out.items() if k != "summary"}, default=str)[:200])
+    if la.get("summary"):
+        print(f"  summary ({la.get('summary_source')}): {la['summary'][:600]}")
+    for e in res.get("errors") or []:
+        print(f"  ERROR {e}")
+    print(f"  trace: {res['trace']}")
+
+
+def _stage(name: str, db: str | None) -> int:
+    """Re-run one agent on the current database (debugging)."""
+    from . import store
+    from .agents import correlation_agent, prediction_agent, analysis_agent
+    from .analysis.findings import _load_profile
+    from .context import RunContext
+    from .settings import load_settings
+    from .trace import Trace, latest_run_id, new_run_id
+
+    fn = {"analyze": analysis_agent.detect, "correlate": correlation_agent.run, "predict": prediction_agent.run}[name]
+    run_id = latest_run_id() or new_run_id()
+    with store.write_session(db, fresh=False) as con:
+        ctx = RunContext(run_id=run_id, con=con, settings=load_settings(), trace=Trace(run_id))
+        ctx.profile = _load_profile()
+        out = fn({"run_id": run_id}, ctx)
+        ctx.flush_verifier_log()
+    print(json.dumps(out, indent=2, default=str)[:2000])
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    p = argparse.ArgumentParser(prog="python -m logpulse", description="LogPulse: predictive incident intelligence")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("run", help="run all four agents on a log file or folder")
+    r.add_argument("path")
+    r.add_argument("--db", help="database path (default data/logpulse.duckdb)")
+    r.add_argument("--window", type=float, help="window size in seconds (default: automatic)")
+    r.add_argument("--export", choices=["parquet", "csv"], help="also export structured events")
+
+    i = sub.add_parser("ingest", help="parse only (same as run, kept for the slide step names)")
+    i.add_argument("path")
+    i.add_argument("--db")
+    i.add_argument("--export", choices=["parquet", "csv"])
+
+    for name, text in (("analyze", "re-run Log Analysis detection on the current database"),
+                       ("correlate", "re-run the Correlation Agent on the current database"),
+                       ("predict", "re-run the Prediction Agent on the current database")):
+        s = sub.add_parser(name, help=text)
+        s.add_argument("--db")
+
+    e = sub.add_parser("eval", help="metrics against labels, when labels exist")
+    e.add_argument("--labels")
+
+    a = sub.add_parser("ask", help="ask the Advisor a question")
+    a.add_argument("question")
+    a.add_argument("--db")
+    a.add_argument("--json", action="store_true", help="print the full answer as JSON")
+
+    c = sub.add_parser("check", help="robustness checks (unseen logs)")
+    c.add_argument("--quick", action="store_true")
+
+    args = p.parse_args(argv)
+
+    if args.cmd in ("run", "ingest"):
+        from .agents.graph import run_pipeline
+
+        if not Path(args.path).exists():
+            print(f"not found: {args.path}", file=sys.stderr)
+            return 2
+        res = run_pipeline(args.path, db=args.db, window_s=getattr(args, "window", None), export=args.export)
+        _print_run(res)
+        return 0 if res["status"] in ("ok", "partial") else 1
+
+    if args.cmd in ("analyze", "correlate", "predict"):
+        return _stage(args.cmd, args.db)
+
+    if args.cmd == "eval":
+        from . import evaluate
+
+        print(json.dumps(evaluate.run(args.labels), indent=2, default=str))
+        return 0
+
+    if args.cmd == "ask":
+        from .agents.advisor_agent import answer
+
+        res = answer(args.question, db=args.db)
+        if args.json:
+            print(json.dumps(res, indent=2, default=str))
+        else:
+            print(res["answer"])
+            if res["citations"]:
+                print("cites: " + ", ".join(map(str, res["citations"])))
+            print(f"[{res['intent']}, source={res['source']}, needs_review={res['needs_review']}]")
+        return 0
+
+    if args.cmd == "check":
+        from . import checks
+
+        res = checks.run(quick=args.quick)
+        for row in res["unseen"]:
+            mark = "PASS" if (not row["crash"] and row["parse_rate"] >= 0.9) else "FAIL"
+            print(f"{mark} {row['input']:24s} status={row['status']:8s} parse={row['parse_rate']:.3f} "
+                  f"ts={row.get('ts_rate', 0):.3f} events={row.get('events')} anomalies={row.get('anomalies')} "
+                  f"{row['seconds']}s {'; '.join(row.get('errors') or [])[:200]}")
+        print(json.dumps(res["summary"]))
+        return 0 if res["summary"]["crashes"] == 0 else 1
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

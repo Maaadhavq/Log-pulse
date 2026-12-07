@@ -1,0 +1,286 @@
+# CLAUDE.md: LogPulse, Predictive Incident Intelligence
+
+Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · team of 4 · repo: github.com/Maaadhavq/Log-pulse (private)
+
+**Claude Code: read this whole file and `ARCHITECTURE.md` before any task.** This file is the team's single source of truth: the official problem, scope, data, rules, lanes and plan. `ARCHITECTURE.md` is the design. If a request conflicts with either, say so and ask before going ahead. Keep §0 (live status) and §14 (results) current.
+
+---
+
+## 0. Live status (update after every feature change and before each checkpoint)
+| Field | Value |
+|---|---|
+| Repo | github.com/Maaadhavq/Log-pulse (private). Only Madhav's PC merges into `main` (§10) |
+| Dataset in use | LogHub 2k samples in `data/sample/` (OpenStack, HDFS, BGL); full OpenStack via `python scripts/get_data.py --full` into `data/raw/`. Bosch dataset: TBD (ask mentors, §15) |
+| Checkpoint times / submission cut-off | TBD (ask mentors, §15) |
+| Judging criteria | TBD (ask mentors; §9 has what past editions scored) |
+| Architecture | Lean-4 + Verifier (`ARCHITECTURE.md`), chosen 7 Dec from the research report without a 4-way bench (no time) |
+| Runtime LLM | not chosen yet: `LLM_PROVIDER=none`, so every text comes from rules. `LLM_PROVIDER=fake` exists for tests only |
+| Python | 3.11 (`.venv`); Docker image `python:3.11-slim` |
+| Works end-to-end (verified live) | nothing yet |
+| Works but simulated or mocked (say so in the demo) | none |
+| Next up | §11, Day 1 step 2 |
+
+---
+
+## 1. The problem (transcribed from the official slides)
+**LogPulse, Predictive Incident Intelligence.** Build an AI multi-agent system that analyses historical application and infrastructure logs to detect abnormal behaviour, spot emerging issues, predict failures before they happen and recommend actions, with evidence for every claim.
+
+### Day 1: "Build the System's Eyes"
+*Explore the logs, understand the system behaviour, and detect early signals of potential issues.*
+1. **Ingest & explore:** load the provided log dataset (application + infrastructure); explore log formats and schema (JSON, text, structured); understand log sources, services and time range.
+2. **Parse & structure:** clean and normalise (remove noise, unify fields); extract timestamp, service, level, error code, message, resource; convert into a queryable structured format (CSV / Parquet / index).
+3. **Discover key events & metrics:** identify important events (errors, warnings, restarts, slow requests, timeouts); compute baseline metrics (log volume, error rate, response time, CPU/memory if available); visualise initial trends and patterns.
+4. **Detect early anomalies:** basic detection (threshold / statistical / ML); unusual error spikes, response-time increases, resource-usage anomalies; highlight early-warning signals **with evidence (log snippets, metrics, time window)**.
+5. **Summarise & share insights:** key findings; top anomalies and affected services/components; insights to feed Day 2 (correlation & prediction).
+- **Milestone 1 (Setup & Exploration):** load and explore the dataset; understand log format and structure; identify key services, events and metrics.
+- **Milestone 2 (Anomaly Detection):** **build the Log Analysis Agent**; detect unusual patterns and error spikes; identify early-warning signals with evidence.
+- **Day 1 checkpoint question:** *"Show us how you explored the logs, what key patterns you found, and what early signals indicate risk."*
+- Expected outcome: logs ingested → structured log data → key metrics & trends → early anomalies → findings & evidence.
+
+### Day 2: "Build the System's Brain & Advisor"
+*Correlate, predict and recommend to complete the end-to-end solution.*
+1. **Correlate & enrich events:** correlate related log events across services and time; enrich with context (service, environment, version, dependency); build an event timeline.
+2. **Predict incidents & failures:** use ML/AI models; identify risk patterns (error spike, resource saturation, increasing latency); score and prioritise risks (High / Medium / Low).
+3. **Generate actionable recommendations:** remediation for predicted or ongoing issues; next best actions (restart service, scale up, clear queue); confidence and impact (e.g. expected recovery time).
+4. **Build the Advisor Agent** (LLM / rules / tools): answer natural-language queries ("Why is CPU high?", "What should I do?"); explain the root cause using evidence from logs, metrics and predictions.
+5. **End-to-end demonstration:** integrate all components into one workflow; demonstrate correlation, prediction and recommended actions; simple dashboard with insights (events, risk, actions).
+- **Milestone 3 (Predict & Recommend):** **build the Correlation and Prediction Agents**; predict potential incidents or service failures; generate actionable, explainable recommendations.
+- **End-to-end demo must show:** the complete multi-agent workflow; detected anomalies, predicted incident and risk; the evidence and recommended actions; a simple, intuitive dashboard.
+- **Day 2 checkpoint question:** *"Show the end-to-end working solution that correlates, predicts and recommends with clear evidence."*
+
+### Scenarios to analyse (slide) and how we cover them
+| # | Scenario | Covered by |
+|---|---|---|
+| S1 | Increasing errors before a failure | D1 error-rate z-score + trend slope + precursor templates (§4) |
+| S2 | CPU / memory rising before degradation | resource features + D1 + trend + time-to-threshold (§4) |
+| S3 | Errors in several services, root cause in one | Correlation Agent: shared keys + earliest anomalous component, sharpened by the zoom handoff (§4) |
+| S4 | Response-time spike before an outage | latency p95 + 5xx rate + volume drop per window (§4) |
+| S5 | Normal spikes vs real anomalies | spike classifier with a stated reason (§4) |
+
+### Expected deliverables (required)
+Working prototype (web or Docker) · multi-agent implementation (**3 to 5 agents**) · dashboard/UI with insights (events, predictions, risks) · prediction results with explanation (**why & what next**) · short presentation (**≤ 5 minutes**).
+**Stretch (optional):** root cause analysis with evidence graph · trend forecasting (time to failure) · natural-language query ("What's with your logs?") · interactive dashboard with service health & risk · LLM/agentic framework (LangGraph / CrewAI).
+
+### Out of scope (do not build)
+Full monitoring platform (Dynatrace, Grafana integration) · live integration with production systems · complex infrastructure (Kubernetes, multi-cluster) · anything that affects other teams or shared infrastructure (so: no multi-GB downloads on venue Wi-Fi, no network scans, no load tests).
+Slide motto: *"Build Responsibly. Experiment Safely. Create Impact."*
+
+---
+
+## 2. Data
+Slide guidelines for the dataset: application and infrastructure logs (e.g. HDFS, BGL, OpenStack); normal and abnormal operating periods; timestamps, service/component identifiers, error and warning events; CPU, memory and performance metrics (if available); at least one known failure scenario (for validation).
+
+**Ask mentors (§15):** is the dataset provided (where?) or do we choose one? Will judging use unseen data?
+**Our default: OpenStack (LogHub).** It has three services, API response times, resource metrics and injected failures, and it is small (207,820 lines, 59 MB; `OpenStack.tar.gz` is 5.4 MB). BGL (per-line labels) and HDFS 100k (session labels, from `logpai/loglizer`) are for extra validation.
+Sources: https://github.com/logpai/loghub (2k-line samples plus pre-parsed `*_structured.csv` files to check our parser against) and full sets at https://zenodo.org/records/8196385.
+
+In the repo:
+- `data/sample/`: OpenStack, HDFS and BGL 2k logs plus their `_structured.csv` and `_templates.csv` (parser checks). Develop on these.
+- `data/unseen/`: the other 13 LogHub 2k logs. **Never tune on these.** They exist only for `python -m logpulse check` (our hidden-test proxy).
+- `data/raw/` (gitignored): full datasets, fetched with `scripts/get_data.py`.
+- `data/labels/`: notes and label files for evaluation (lane 3).
+
+| Dataset | Line format (verified on the 2k samples) | Useful keys and metrics | Labels |
+|---|---|---|---|
+| HDFS | `081109 203615 148 INFO dfs.DataNode$PacketResponder: <msg>` = `<Date yyMMdd> <Time HHmmss> <Pid> <Level> <Component>: <Content>` | block id `blk_-?\d+` = session key | per block, `anomaly_label.csv`, only in the full HDFS_v1 download (or loglizer's HDFS 100k) |
+| BGL | `- 1117838570 2005.06.03 R02-M1-N0-C:J12-U11 2005-06-03-15.42.50.675872 R02-M1-N0-C:J12-U11 RAS KERNEL INFO <msg>` = `<Label> <Epoch> <Date> <Node> <Time> <NodeRepeat> <Type> <Component> <Level> <Content>` | node location R(rack)-M(midplane)-N(node card) for location correlation | first column: `-` = normal, anything else = alert category (e.g. `KERNDTLB`); in the 2k sample too. **The parser drops this column**; only `evaluate.py` reads it |
+| OpenStack | `nova-api.log.1.2017-05-16_13:53:08 2017-05-16 00:00:00.008 25746 INFO nova.osapi_compute.wsgi.server [req-<uuid> …] <msg>` = `<Logrecord> <Date> <Time> <Pid> <Level> <Component> [<ADDR>] <Content>` | service = Logrecord prefix (nova-api / nova-compute / nova-scheduler); `req-<uuid>` and `[instance: <uuid>]` link events across services; latency `status: 200 len: 1893 time: 0.2477829` (seconds); resources `Final resource view: … phys_ram=64172MB used_ram=2560MB phys_disk=15GB used_disk=20GB total_vcpus=16 used_vcpus=1` | full download has normal and abnormal (failure-injected) logs with labels; the 2k sample has none |
+
+Time spans differ hugely (2k samples: OpenStack ≈ 15 minutes, HDFS ≈ 38 hours, BGL ≈ 7 months), so window size must adapt to the data (§4).
+**Labels are for evaluation only.** Never use them as features, in prompts, or to pick thresholds on the data we report results on. A past edition's mentors asked exactly this: "How do you guard against reading the answers?"
+Never commit `data/raw/`.
+
+---
+
+## 3. Architecture: Lean-4 + Verifier (details in `ARCHITECTURE.md`)
+**Principle: code computes, the LLM explains.** Every number, score and ID comes from deterministic code. The LLM (when one is configured) sees only computed facts, masked. The Verifier rejects any generated sentence that mentions a number or ID not in those facts, and the rules text is shown instead.
+
+```text
+raw logs ─► [1 Log Analysis] ─► [2 Correlation] ─► [3 Prediction] ─► [4 Advisor] ─► dashboard / CLI
+                  ▲   zoom request (≤1 per incident, ≤3 per run)  │
+                  └─────────────────────────────────┘
+every LLM sentence ─► [Verifier] ─► approved | rules text | "needs human review"
+```
+- 4 agents, one per slide milestone (Log Analysis = Day 1 Milestone 2; Correlation + Prediction = Milestone 3; Advisor = Day 2), orchestrated by a LangGraph `StateGraph` with a plain sequential fallback.
+- Detectors are tools inside the Log Analysis Agent, not agents. They vote; the dashboard shows every vote.
+- The Verifier is a deterministic guardrail (no LLM). Weak evidence → "needs human review" with the findings, never a guess.
+- Every node appends its inputs, outputs and timing to `artifacts/runs/<run_id>/trace.jsonl`; `artifacts/runs/latest.txt` names the newest run.
+
+---
+
+## 4. Methods (defaults; change one only with a DECISIONS.md entry)
+**Parsing:** known regexes for OpenStack, HDFS, BGL and syslog, JSON lines and CSV, plus a generic fallback (timestamp + level + rest = message). Never fail on an unknown format: degrade, and report parse rate and skipped lines. Lines without a timestamp attach to the previous event (stack traces). No timestamps at all → line order is used as time, and the profile says so.
+**Templates:** Drain3 with masking (block id, IP, UUID, hex, numbers), `sim_th 0.7`, `depth 5`. OpenStack groups badly under Drain3, so its fields (status, len, latency, instance, request id, resource view) come from regexes.
+**Windows:** group events per service into fixed time windows. Size is picked automatically for about 150–400 windows (clamped to 10 s – 1 h); `--window` overrides. **Sessions** by key (HDFS block, OpenStack instance, request id) when a key exists.
+**Features per service × window:** log volume, error rate, warn rate, count per template, new and rare templates (vs baseline), keyword families (restart, timeout, connection refused, out of memory, disk), latency p50/p95 and 5xx rate (if present), used_ram / used_disk / used_vcpus as % of total (if present).
+**Baseline:** the **quietest contiguous 30–40 % slice** of the timeline (lowest error+warn rate; earliest on ties). Robust statistics (median, MAD), not mean/std. Labels never used.
+**Detectors (each returns a score and a reason):**
+- D1 robust z-score (|z| ≥ 3.5) on error/warn rate, volume (spike or silence), latency p95, 5xx rate, resource %.
+- D2 template novelty/rarity vs baseline, weighted up for WARN/ERROR/FATAL.
+- D3 PCA reconstruction error (SPE) on log-scaled template counts.
+- D4 IsolationForest on template counts plus rates; report the top contributing features.
+- D5 n-gram next-event model with backoff and an end-of-session token (sessions; windows when no key exists).
+
+**Fusion:** an anomaly needs ≥ 2 detectors to vote, or D1 alone with |z| ≥ 6. Severity comes from the votes and the strongest signal.
+**S5 spike classifier:** for every volume spike, label it *normal* if the error/warn rate stays within baseline, all templates are known and latency/resources are flat, and it lasts one window; label it *anomaly* if errors, new templates, latency or resources move with it, or it persists ≥ 2 windows. Store and show the reason either way.
+**Evidence (every anomaly, no exceptions):** `anomaly_id`, window, service, detector votes, observed vs baseline values, top templates and 3–10 raw log lines (line numbers + text). Fewer than 3 lines → `needs_review`.
+**Correlation (Day 2):** link anomalies within ±2 windows that share a key (request id, instance id, block id, node/midplane) or a dependency order **learned from shared ids** (no hard-coded service names). Root-cause candidate = the earliest anomalous component in the chain; confidence from the amount of supporting evidence. Zoom: Correlation may ask Log Analysis to re-run detection at finer windows around an incident (≤ 1 per incident, ≤ 3 per run).
+**Prediction (Day 2):**
+- Trend: slope of error rate / latency / resource usage over the last k windows; time-to-threshold by linear extrapolation, shown as a range, marked "low confidence" when R² < 0.5.
+- Precursors: templates over-represented in the N windows before earlier incidents (learned on the first half of the timeline only).
+- Risk score 0–100 from trend, precursors, anomaly persistence and number of services affected: High ≥ 70, Medium 40–69, Low < 40.
+
+**Recommendations:** `config/playbook.yaml` maps patterns to actions (memory saturation → scale up / raise memory limit; upstream dependency errors → restart the upstream service; disk errors → free disk / rotate logs; queue backlog → clear queue / scale consumers), each with confidence, expected impact and expected recovery time. **We recommend; we never execute.** A human approves every action. When evidence is weak, the system says "needs human review" and shows what it found instead of guessing.
+**Evaluation (when labels exist):** precision, recall and F1 at window/session level; false alarms per hour; **lead time** = how long before the known failure the first warning fired. Split by time: tune on the early part, report on the rest.
+
+---
+
+## 5. Data contracts (`src/logpulse/schema.py`; change only on Madhav's PC, tell Kiyo)
+- `runs`: run_id, input_path, formats, parse_rate, n_lines, n_events, n_skipped, window_s, baseline_start, baseline_end, started_at, finished_at, llm_provider, llm_calls, status, notes
+- `events`: line_no (1-based, per file), source_file (path relative to the input), ts (UTC), service, host, level, component, template_id, message (the raw line, used as evidence), session_id, request_id, instance_id, latency_ms, status_code
+- `templates`: template_id, template, n, first_ts, last_ts, max_level
+- `metrics`: line_no, source_file, ts, service, host, name, value (resource % and other numeric fields)
+- `windows`: service, window_start, window_end, n_logs, n_error, n_warn, error_rate, warn_rate, n_new_templates, n_rare_templates, p50_latency_ms, p95_latency_ms, rate_5xx, ram_pct, disk_pct, vcpu_pct, keyword counts, template_counts (JSON), in_baseline
+- `sessions`: session_id, service, start_ts, end_ts, n_events, n_error, event_seq (JSON), in_baseline
+- `anomalies`: anomaly_id (`A-0001`), service, window_start, window_end, scope (window/session), session_id, detectors (JSON list), votes (JSON: per detector fired, score, reason), score, severity, signals (JSON: metric, observed, baseline, z), is_normal_spike, reason, needs_review, evidence_line_nos (JSON list of `{"file", "line"}`), top_templates (JSON)
+- `incidents`: incident_id (`I-001`), start_ts, end_ts, services, anomaly_ids, root_cause_candidate, confidence, timeline (JSON), title, narrative, narrative_source, needs_review
+- `predictions`: prediction_id (`P-001`), service, risk (H/M/L), risk_score, eta_minutes_low, eta_minutes_high, eta_confidence, drivers (JSON), actions (JSON: action, confidence, impact, recovery_time), evidence_ids, explanation, explanation_source, needs_review
+- `verifier_log`: run_id, ts, agent, kind, verdict, rejected_tokens (JSON), text_source
+- `artifacts/findings.json`: Day 1 summary = dataset profile + top anomalies + affected services + early signals
+- **Store rule:** the pipeline writes `data/logpulse.tmp.duckdb`, then atomically replaces `data/logpulse.duckdb`. Readers (dashboard, Advisor) use `logpulse.store.read_df(sql)`: short-lived read-only connections that never hold the file open.
+
+---
+
+## 6. Stack, layout and commands
+Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · Streamlit · LangGraph · pydantic · python-dotenv · pyyaml · pytest. No LLM SDK until the provider is chosen. Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
+Runtime LLM goes through one wrapper, `src/logpulse/llm.py`: provider and model from `.env`, 20 s timeout, 1 retry, returns rules text on any failure. Don't hard-code model names.
+Some team laptops run Windows: use `pathlib`, keep the run path pure Python (no bash-only steps), and give PowerShell equivalents in the README.
+
+```text
+Log-pulse/
+├── CLAUDE.md  ARCHITECTURE.md  README.md  JUDGING.md  DECISIONS.md
+├── requirements.txt  requirements.lock  pyproject.toml  .env.example
+├── Dockerfile  docker-compose.yml          # lane 2 (Kiyo)
+├── config/            settings.yaml  playbook.yaml
+├── data/              sample/  unseen/  labels/  raw/ (gitignored)
+├── docs/              TEAM.md  data-notes.md  robustness.md  demo-script.md  research/
+├── scripts/           get_data.py  check_parser.py
+├── src/logpulse/
+│   ├── __main__.py    # CLI: ingest | analyze | correlate | predict | run | eval | ask | check
+│   ├── schema.py  store.py  settings.py  context.py  trace.py  llm.py  verifier.py  masking.py
+│   ├── ingest/        formats.py  reader.py  drain.py  fields.py
+│   ├── analysis/      features.py  detectors.py  fusion.py  evidence.py  findings.py
+│   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py
+│   └── agents/        graph.py  analysis_agent.py  correlation_agent.py  prediction_agent.py
+│                      advisor_agent.py  tools.py
+├── app/dashboard.py   # Streamlit, lane 2 (Kiyo)
+├── artifacts/         # findings.json, runs/<run_id>/trace.jsonl, eval reports
+└── tests/             # smoke + robustness tests
+```
+
+These commands must keep working on `main` at all times:
+```bash
+python -m logpulse run data/sample/OpenStack_2k.log    # full pipeline on the demo sample
+python -m logpulse run <any file or folder>            # must work on unseen data, no code change
+python -m logpulse check --quick                       # unseen + chaos + grounding, LLM off
+python -m logpulse eval                                # metrics vs labels, when labels exist
+python -m logpulse ask "Why is nova-compute at risk?"  # Advisor from the CLI
+streamlit run app/dashboard.py
+docker compose up --build                              # dashboard on http://localhost:8501
+```
+
+---
+
+## 7. Dashboard (Streamlit, lane 2), pages in demo order
+1. **Overview:** dataset profile (lines, parse rate, time range, services, levels, top templates) and service health tiles with H/M/L risk.
+2. **Trends:** volume, error rate, latency and resources per service, with the baseline band and anomaly markers.
+3. **Anomalies:** table → click → evidence (detector votes, signals vs baseline, raw log lines), including spikes classified as normal, with the reason.
+4. **Incidents (Day 2):** event timeline and evidence graph (services → anomalies → log lines), root-cause candidate, zoom result.
+5. **Predictions (Day 2):** risk, time-to-failure range, why, what next (actions with confidence, impact, recovery time).
+6. **Ask:** Advisor chat; every answer shows the IDs and log lines it cites, or "needs human review".
+7. **Agents:** the graph and live trace of the run (which agent ran, inputs, outputs, time, zoom requests, Verifier verdicts).
+8. **Validation:** precision/recall and lead time on the known failure scenario; robustness check results.
+
+---
+
+## 8. Rules for Claude Code in this repo
+1. The spec is this file plus `ARCHITECTURE.md`. Build what is on today's plan (§11) and the demo path (§12). For anything else, ask first.
+2. Make the smallest change that works. No refactors, no new dependencies and no new agents without asking.
+3. **Numbers come from code, never from the LLM.** Every LLM call goes through `llm.py` (timeout + fallback) and its output through `verifier.py`.
+4. **Generalise.** No templates, thresholds or service names hard-coded to one file (format regexes are fine). Everything must run on a new dataset with one command.
+5. **Labels only in `evaluate.py`.** Never in features, prompts or threshold selection on reported data. Never tune on `data/unseen/`.
+6. **Mask before any external LLM call:** IPs, UUIDs, user/tenant IDs and tokens become placeholders (`masking.py`).
+7. Large files: stream or chunk. Develop on the 2k samples, then run on full data. Never load more than 1 GB into pandas at once.
+8. Commit after every working state, message `<area>: <what works now>`. Pull with rebase before pushing. No `Co-Authored-By` trailers: commit authorship is each person's contribution record.
+9. Each lane owns its paths (§10). Tell the owner before editing another lane's files. Shared contracts (`schema.py`, `store.py`, `requirements.txt`, `config/`, this file) change only on Madhav's PC.
+10. Secrets live in `.env` (gitignored). Keep `.env.example` current, with variable names only.
+11. When something becomes Working, Partial or Mocked, update §0 and add the measured numbers to §14.
+12. Log every non-obvious choice as one line in `DECISIONS.md`, in your lane's section (decision · why · alternative rejected), so any of us can explain it to the mentors.
+13. Keep the GitHub repo **private** until the mentors ask for a link: other teams' public repos are readable by everyone. Don't copy code from other teams.
+14. Never say a feature works unless it ran in this session. Otherwise write "not verified".
+
+---
+
+## 9. What the judges look for (known, plus past BGSW campus editions)
+- Official criteria for this event: TBD (ask mentors).
+- PES University edition (Oct 2026): assigned teams, elimination at the end of each day, pitch to a panel at the end of day 2. Mentors judged teamwork, communication and quality of effort. Coding agents were allowed, but **every decision had to be explained**; planning and communication beat flashy features.
+- That edition scored its checkpoints as Eyes 10 · Brain 20 · Hands 20 · **hidden test 30**, where mentors ran unseen cases live. Expect unseen data here too: robustness on new logs matters most.
+- Mentor probes seen there: can someone else run it? how do you avoid reading the answers? what if the system can't decide? (Answer: "needs human review" with findings, never a guess.)
+- Strong past teams had clear agent roles, a rules fallback, evidence on every claim, human approval before actions, an honest list of what is mocked, and a JUDGING.md that maps each requirement to a command that proves it.
+- Research on 56 repos from earlier editions: `docs/research/previous-editions-report.md`.
+
+---
+
+## 10. Team of 4: lanes
+| Lane | Owner | Where | Owns (only they edit) | Day 1 | Day 2 |
+|---|---|---|---|---|---|
+| 1 Core + integration | Madhav | his PC, Claude Code | `src/logpulse/**`, `config/`, `scripts/`, `tests/`, `.github/`, `CLAUDE.md`, `ARCHITECTURE.md`, `DECISIONS.md` (lane 1 section), `requirements*`, `pyproject.toml`, `.env.example` | scaffold, Log Analysis Agent + tools, Verifier, findings, full OpenStack run | Correlation + zoom, Prediction + playbook, Advisor, LLM adapter, eval, robustness fixes |
+| 2 Dashboard + Docker | Kiyo | own laptop, Claude Code | `app/`, `Dockerfile`, `docker-compose.yml`, `.dockerignore` | pages 1–3 | pages 4–8, Docker |
+| 3 Data + robustness | TBD | own laptop | `docs/data-notes.md`, `docs/robustness.md`, `data/labels/`, `notebooks/` | data notes, parser check, label notes | unseen + chaos runs → issues; Advisor exam questions |
+| 4 Product + pitch | TBD | own laptop / GitHub web | `README.md`, `JUDGING.md`, `docs/pitch/`, `docs/demo-script.md` | mentor answers, clean-laptop README test, JUDGING.md, Day 1 checkpoint script | slides, demo script, backup recording, rehearsals, UX review |
+
+**Git rules:** `main` always runs, and only Madhav's session merges into it. Everyone else works on a branch named `<lane>/<topic>` and opens a PR; CI must pass, then Madhav's PC runs the demo command and squash-merges. `git pull --rebase` before you start and before you push. Never commit `.env`, `data/raw/`, `*.duckdb` or `artifacts/runs/`. Step-by-step setup for each person: `docs/TEAM.md`.
+
+Everyone must be able to explain the whole pipeline in 60 seconds (`ARCHITECTURE.md` §10). Pitch speaker(s): TBD.
+
+---
+
+## 11. Plan
+**Mon (Day 1). Goal: Milestones 1 and 2.**
+1. Scaffold, walking skeleton, sample data, CI, team onboarding (Madhav). Teammates: set up Python 3.11 and clone (`docs/TEAM.md`).
+2. Log Analysis tools I: formats + fallback, chunked reader, Drain3, field regexes, profile → events/templates; parser check (Madhav). In parallel: dashboard pages 1–3 (Kiyo) · data notes (lane 3) · mentor answers + README test (lane 4).
+3. Log Analysis tools II: windows + sessions, baseline, D1–D4, fusion, spike classifier, evidence → anomalies (Madhav).
+4. Verifier v1, `findings.json`, Log Analysis node complete; D5 if time (Madhav).
+5. Full OpenStack run, `check --quick`, update §0 and §14, rehearse the Day 1 checkpoint answer (§13) with lane 4's script (everyone).
+
+**Tue (Day 2). Goal: Milestone 3 and the end-to-end demo.**
+1. Correlation (+ zoom), Prediction + playbook, Advisor (Madhav) · pages 4–8 + Docker (Kiyo) · unseen/chaos runs + Advisor exam (lane 3) · slides + JUDGING.md (lane 4).
+2. LLM adapter once the provider is decided; eval on OpenStack, HDFS 100k and BGL; S1–S5 scenario injection; fix what lane 3 found.
+3. **Feature freeze at least 2 h before the final demo:** only bug fixes, JUDGING.md, slides and two full rehearsals after that.
+
+---
+
+## 12. Demo path and ≤ 5-minute pitch
+**Demo path (must never break):** `run` on the dataset → Overview → Trends with anomaly markers → open the top anomaly's evidence and detector votes → (Day 2) incident timeline with root-cause candidate → prediction with why & what next → Advisor answers "Why is <service> at risk?" and "What should I do?" with cited log lines (or "needs human review") → Agents trace with Verifier verdicts.
+**Pitch:** problem 0:30 · live demo 2:30 · architecture + agents 0:45 · validation numbers (lead time, precision/recall, robustness checks) 0:45 · limitations + next steps 0:30. Keep a screen recording of the demo as a backup in case the Wi-Fi or the LLM fails.
+
+---
+
+## 13. Checkpoint answers to prepare
+- **Day 1:** "How did you explore the logs, what patterns did you find, what early signals indicate risk?" → profile numbers, top templates, baseline charts, then the top 3 anomalies with evidence and why each is an early signal.
+- **Day 2:** "End-to-end: correlate, predict, recommend with clear evidence" → one incident traced from the first anomaly to the recommended action, with evidence at each step.
+- **Likely probes:** why 4 agents and not 20? (research: shortlisted designs were small; every agent maps to a milestone) · why these detectors and thresholds? · false-alarm rate? · how do you tell normal spikes from anomalies? · what does the LLM do vs the code? · how do the agents hand off? (state + the zoom request) · what happens with a new log format? (generic fallback, parse rate reported) · what if the LLM is down? (rules text, same numbers) · how would this scale in production?
+
+---
+
+## 14. Results (numbers only from code output; give the command and the output path)
+| Time | Dataset | Metric | Value | Command / artifact |
+|---|---|---|---|---|
+| | | | | |
+
+---
+
+## 15. Open questions for the mentors
+- Where is the dataset and in what format? Is there a hidden or unseen test set?
+- Checkpoint times, elimination rules, judging criteria, submission format (repo link, zip, video)?
+- Are internet access and external LLM APIs allowed during judging?

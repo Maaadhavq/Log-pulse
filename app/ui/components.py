@@ -47,6 +47,19 @@ METRIC_LABEL = {"error_rate": "error rate", "warn_rate": "warn rate", "p95_laten
                 "n_error": "errors"}
 
 
+SIG_RE = re.compile(r"([a-z_0-9]+) (-?[\d.]+(?:e[+-]?\d+)?) vs baseline (-?[\d.]+(?:e[+-]?\d+)?)(?: \(z (-?[\d.]+)\))?")
+
+
+def nice_signal(text) -> str:
+    """'p95_latency_ms 3.165e+04 vs baseline 2.106e+04 (z 10.1)' -> 'latency p95 31.6 s vs 21.1 s normal (z 10.1)'."""
+    def repl(m: re.Match) -> str:
+        metric = m.group(1)
+        z = f" (z {m.group(4)})" if m.group(4) else ""
+        return (f"{METRIC_LABEL.get(metric, metric)} {fmt_metric(metric, float(m.group(2)))} vs "
+                f"{fmt_metric(metric, float(m.group(3)))} normal{z}")
+    return SIG_RE.sub(repl, str(text or ""))
+
+
 def ts(v) -> str:
     if v is None or (isinstance(v, float) and v != v):
         return "–"
@@ -260,7 +273,7 @@ def evidence_drawer(kind: str, ident: str) -> None:
         tabs = st.tabs(["Signals", "Log lines", "What's different", "Raw JSON"])
         with tabs[0]:
             st.dataframe(pd.DataFrame([{"anomaly": e["anomaly_id"], "service": e["service"], "time": ts(e["ts"]),
-                                        "signal": e.get("signal")} for e in tl]), hide_index=True, width="stretch")
+                                        "signal": nice_signal(e.get("signal"))} for e in tl]), hide_index=True, width="stretch")
         with tabs[1]:
             refs = [{"file": e["first_line"]["file"], "line": e["first_line"]["line"]} for e in tl if e.get("first_line")]
             log_viewer(data.lines_with_level(refs, limit=12), focus={(r["file"], r["line"]) for r in refs})

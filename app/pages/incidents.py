@@ -1,10 +1,181 @@
-"""Incidents (transitional: the pre-redesign page until it is rebuilt, docs/UI-PROMPT.md §10)."""
+"""Incidents (docs/UI-PROMPT.md §3.4, Day 2): problem cards, root cause -> critical failure -> impact, the evidence
+graph, a curated timeline (which agent found what) and root cause / evidence / next steps."""
+from __future__ import annotations
+
+import html
+
+import pandas as pd
 import streamlit as st
 
-from ui import legacy
+from ui import components as ui
+from ui import data, theme
 
-legacy.refresh()
-if legacy.run is None and "Incidents" not in ("Validation", "Live stream"):
-    st.info("No analysed run yet: pick a dataset in the top bar and press Run pipeline.")
-else:
-    legacy.page_incidents()
+ss = st.session_state
+DOT_NL = chr(92) + "n"  # a line break inside a Graphviz label
+rid = data.run_id()
+st.title("Incidents")
+if not rid:
+    ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
+    st.stop()
+
+t = theme.tokens()
+anoms = {a["anomaly_id"]: a for a in data.anomalies(rid)}
+incs = [i for i in data.incidents(rid) if data.keep_incident(i, rid)]
+preds = data.predictions(rid)
+if not incs:
+    ui.empty("No incidents in this range: no anomalies were linked across services and time.")
+    st.stop()
+
+
+def sev_of(i: dict) -> str:
+    sevs = [e.get("severity") or "low" for e in (i.get("timeline") or [])]
+    return min(sevs, key=lambda s: {"high": 0, "medium": 1, "low": 2}[s]) if sevs else "low"
+
+
+incs.sort(key=lambda i: ({"high": 0, "medium": 1, "low": 2}[sev_of(i)], -float(i["confidence"] or 0)))
+ss.setdefault("incident", incs[0]["incident_id"])
+if ss["incident"] not in {i["incident_id"] for i in incs}:
+    ss["incident"] = incs[0]["incident_id"]
+
+left, right = st.columns([1, 2.6], gap="large")
+with left:
+    st.caption(f"{len(incs)} incident{'s' if len(incs) != 1 else ''} in this range, most severe first")
+    with st.container(height=760 if len(incs) > 4 else "content", border=False):
+        for i in incs:
+            sel = i["incident_id"] == ss["incident"]
+            with st.container(border=True):
+                n_a = len(i.get("anomaly_ids") or [])
+                svcs = i.get("services") or []
+                status = (ui.badge("warning", "needs human review") if i.get("needs_review")
+                          else ui.chip("confirmed by evidence"))
+                ui.md(f"<b>{html.escape(i['incident_id'])}</b> · {html.escape(i.get('title') or '')}<br>"
+                      f"{ui.severity_badge(sev_of(i))} {status}"
+                      f"<div class='lp-muted'>{ui.ts(i['start_ts'])} · lasted {ui.duration(i['start_ts'], i['end_ts'])}<br>"
+                      f"blast radius: {len(svcs)} service{'s' if len(svcs) != 1 else ''}, {n_a} anomal{'y' if n_a == 1 else 'ies'}</div>")
+                if st.button("Selected" if sel else "Open", key=f"inc_{i['incident_id']}", disabled=sel,
+                             type="secondary" if sel else "tertiary", icon=":material/arrow_forward:"):
+                    ss["incident"] = i["incident_id"]
+                    st.rerun()
+
+i = next(x for x in incs if x["incident_id"] == ss["incident"])
+tl = sorted(i.get("timeline") or [], key=lambda e: pd.Timestamp(e["ts"]))
+root = i["root_cause_candidate"]
+first = tl[0] if tl else {}
+worst = max(tl, key=lambda e: ({"high": 3, "medium": 2, "low": 1}[e.get("severity") or "low"],
+                               float((anoms.get(e["anomaly_id"]) or {}).get("score") or 0))) if tl else {}
+others = [s for s in (i.get("services") or []) if s != root]
+cx = i.get("context") or {}
+after = [p for p in preds if (p.get("drivers") or {}).get("label") == f"just after {i['incident_id']}"]
+
+with right:
+    ui.md(f"### {html.escape(i['incident_id'])} · {html.escape(i.get('title') or '')}")
+    conf_chip = ui.chip(f"confidence {float(i['confidence']):.2f}")
+    ui.md(f"{ui.severity_badge(sev_of(i))} {conf_chip} "
+          + (ui.badge("warning", "needs human review") if i.get("needs_review") else "")
+          + f" <span class='lp-muted'>{ui.ts(i['start_ts'])} → {ui.ts(i['end_ts'])}</span>")
+
+    # ---------------------------------------------------------------- RCA strip
+    inst = cx.get("instances") if isinstance(cx.get("instances"), dict) else {}
+    impact = (", ".join(others) + " (downstream)") if others else f"contained to {root}"
+    if inst.get("count"):
+        impact += f" · {inst['count']} VM instance(s) in the evidence"
+    if isinstance(cx.get("requests"), int) and cx["requests"]:
+        impact += f" · {cx['requests']} request(s)"
+    ui.md(f"""<div class="lp-rca">
+<div class="lp-card"><h4>Root cause</h4><b>{html.escape(root)}</b><div class="lp-muted">first signal {html.escape(first.get('anomaly_id', '–'))}
+at {ui.ts(first.get('ts'))}<br>{html.escape(ui.nice_signal(first.get('signal')))}<br>confidence {float(i['confidence']):.2f}</div></div>
+<div class="arrow">→</div>
+<div class="lp-card"><h4>Critical failure</h4><b>{html.escape(worst.get('service', '–'))}</b> · {ui.severity_badge(worst.get('severity'))}
+<div class="lp-muted">{html.escape(worst.get('anomaly_id', '–'))} at {ui.ts(worst.get('ts'))}<br>{html.escape(ui.nice_signal(worst.get('signal')))}</div></div>
+<div class="arrow">→</div>
+<div class="lp-card"><h4>Impact</h4><b>{len(i.get('services') or [])} service(s), {len(i.get('anomaly_ids') or [])} anomalies</b>
+<div class="lp-muted">{html.escape(impact)}</div></div></div>""")
+    b = st.columns(3)
+    if first and b[0].button(f"Evidence: {first['anomaly_id']}", key="rca_root", icon=":material/description:", type="tertiary"):
+        ui.open_evidence("anomaly", first["anomaly_id"])
+    if worst and b[1].button(f"Evidence: {worst['anomaly_id']}", key="rca_crit", icon=":material/description:", type="tertiary"):
+        ui.open_evidence("anomaly", worst["anomaly_id"])
+    if b[2].button("Evidence: incident", key="rca_inc", icon=":material/description:", type="tertiary"):
+        ui.open_evidence("incident", i["incident_id"])
+
+    # ---------------------------------------------------------------- summary: root cause, evidence, next steps
+    act = ((after[0].get("actions") if after else None) or [{}])[0]
+    fl = first.get("first_line") or {}
+    s = st.columns(3)
+    with s[0]:
+        ui.md(f"<div class='lp-card'><h4 style='margin:0;font-size:.9em;color:var(--lp-ink2)'>ROOT CAUSE</h4>"
+              f"{html.escape(root)} is the earliest anomalous component (confidence {float(i['confidence']):.2f}"
+              f"{', needs human review' if i.get('needs_review') else ''}).</div>")
+    with s[1]:
+        ui.md(f"<div class='lp-card'><h4 style='margin:0;font-size:.9em;color:var(--lp-ink2)'>EVIDENCE</h4>"
+              f"{len(tl)} anomalies; first line <span class='lp-mono'>{html.escape(str(fl.get('file', '–')))}:"
+              f"{fl.get('line', '–')}</span>; {html.escape(ui.nice_signal(first.get('signal')))}</div>")
+    with s[2]:
+        ui.md(f"<div class='lp-card'><h4 style='margin:0;font-size:.9em;color:var(--lp-ink2)'>NEXT STEPS</h4>"
+              + (f"{html.escape(act['action'])} (confidence {act.get('confidence')}, {html.escape(str(act.get('recovery_time')))}). "
+                 "Recommendation, human approval required." if act.get("action") else "needs human review: no playbook action matched")
+              + "</div>")
+    with st.expander("Narrative", expanded=not theme.projector()):
+        st.write(i.get("narrative") or "")
+        ui.md(ui.source_badge(i.get("narrative_source")))
+
+# ---------------------------------------------------------------- evidence graph + timeline
+g, tlcol = st.columns([3, 2], gap="large")
+with g:
+    st.subheader("Evidence graph")
+    st.caption("Services → anomalies → log lines, left to right in time order. The root cause has the thick ring.")
+    edge, font = t["axis"], t["ink"]
+    dot = ['digraph G {', 'rankdir=LR; bgcolor="transparent"; nodesep=0.25; ranksep=0.55; newrank=true;',
+           f'node [fontname="Segoe UI", fontsize=10, color="{edge}", fontcolor="{font}"]; '
+           f'edge [color="{edge}", fontcolor="{t["ink2"]}", fontsize=9, arrowsize=0.6];']
+    for svc in dict.fromkeys([root] + [e["service"] for e in tl]):
+        isroot = svc == root
+        label = svc + (DOT_NL + "root cause" if isroot else "")
+        dot.append(f'"s:{svc}" [label="{label}", shape=box, style="rounded", '
+                   f'color="{data.color_of(svc, rid)}", penwidth={3 if isroot else 1.4}];')
+    for k, e in enumerate(tl):
+        role = theme.SEVERITY[e.get("severity") or "low"][0]
+        dot.append(f'"a:{e["anomaly_id"]}" [label="{e["anomaly_id"]}", shape=circle, fixedsize=true, width=0.75, '
+                   f'color="{theme.STATUS[role][0]}", penwidth=2];')
+        dot.append(f'"s:{e["service"]}" -> "a:{e["anomaly_id"]}";')
+        if k:
+            gap = int((pd.Timestamp(e["ts"]) - pd.Timestamp(tl[k - 1]["ts"])).total_seconds())
+            dot.append(f'"a:{tl[k - 1]["anomaly_id"]}" -> "a:{e["anomaly_id"]}" [style=dashed, label="then +{gap // 60} min"];')
+        fl = e.get("first_line")
+        if fl:
+            dot.append(f'"l:{e["anomaly_id"]}" [label="{str(fl["file"])[:28]}:{fl["line"]}", shape=note, fontcolor="{t["ink2"]}"];')
+            dot.append(f'"a:{e["anomaly_id"]}" -> "l:{e["anomaly_id"]}" [label="first line"];')
+    for dep in cx.get("dependencies") or []:
+        if "→" in str(dep):
+            u, rest = str(dep).split("→", 1)
+            d_ = rest.split("(")[0].strip()
+            if f'"s:{u.strip()}"' in "".join(dot) and f'"s:{d_}"' in "".join(dot):
+                dot.append(f'"s:{u.strip()}" -> "s:{d_}" [label="shared request ids", color="{t["accent"]}"];')
+    dot.append("}")
+    st.graphviz_chart("\n".join(dot), width="stretch")
+    with st.expander("Context (only what the evidence lines show)"):
+        st.dataframe(pd.DataFrame([{"field": k, "value": v if isinstance(v, str) else str(v)} for k, v in cx.items()]),
+                     hide_index=True, width="stretch", row_height=ui.row_height())
+
+with tlcol:
+    st.subheader("Timeline")
+    items = [(pd.Timestamp(e["ts"]), "Log Analysis", f"{e['anomaly_id']} in {e['service']}: {ui.nice_signal(e.get('signal'))}",
+              ("anomaly", e["anomaly_id"])) for e in tl]
+    if tl:
+        items.append((pd.Timestamp(tl[0]["ts"]) + pd.Timedelta(microseconds=1), "Correlation",
+                      f"linked {len(tl)} anomalies into {i['incident_id']}; root cause {root} "
+                      f"(confidence {float(i['confidence']):.2f})", ("incident", i["incident_id"])))
+    if "Zoom (" in (i.get("narrative") or ""):
+        z = (i.get("narrative") or "").split("Zoom (", 1)[1].split(").", 1)[0]
+        items.append((pd.Timestamp(tl[0]["ts"]) + pd.Timedelta(microseconds=2) if tl else pd.Timestamp(i["start_ts"]),
+                      "Log Analysis (zoom)", f"finer windows: {z})", ("incident", i["incident_id"])))
+    for p in after:
+        items.append((pd.Timestamp((p.get("drivers") or {}).get("as_of")), "Prediction",
+                      f"{p['prediction_id']}: {p['service']} {theme.RISK[p['risk']][1]} {p['risk_score']:.0f}",
+                      ("prediction", p["prediction_id"])))
+    items.sort(key=lambda x: x[0])  # newest at the bottom
+    for k, (when, agent, text, target) in enumerate(items):
+        with st.container(border=True):
+            ui.md(f"<span class='lp-muted'>{when.strftime('%H:%M:%S')}</span> {ui.chip(agent)}<br>{html.escape(text)}")
+            if st.button("Evidence", key=f"tl_{k}", icon=":material/description:", type="tertiary"):
+                ui.open_evidence(*target)

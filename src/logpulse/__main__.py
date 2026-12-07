@@ -96,6 +96,13 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("check", help="robustness checks (unseen logs)")
     c.add_argument("--quick", action="store_true")
 
+    sub.add_parser("llm", help="check the runtime LLM: provider, model, credentials (one tiny call)")
+
+    stp = sub.add_parser("stress", help="stress test T1-T12 + live API load -> out/STRESS.md")
+    stp.add_argument("--quick", action="store_true", help="smaller sizes (no 1M-line run), ~2 min")
+
+    sc = sub.add_parser("scenarios", help="inject failure scenarios S1-S5 into normal logs and score detection")
+
     sv = sub.add_parser("serve", help="live mode: HTTP API that receives logs and re-runs the agents on them")
     sv.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 inside Docker")
     sv.add_argument("--port", type=int, default=8000)
@@ -104,6 +111,33 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--db")
 
     args = p.parse_args(argv)
+
+    if args.cmd == "stress":
+        from . import stress
+
+        res = stress.run(quick=args.quick)
+        for r in res["tests"]:
+            print(f"{r['status']:8s} {r['test']:7s} {r['name']}: {r['result']}")
+        print(f"report: {res['report']}  ({res['seconds']} s)")
+        return 0 if not any(r["status"] == "FAIL" for r in res["tests"]) else 1
+
+    if args.cmd == "scenarios":
+        from . import scenarios
+
+        res = scenarios.run()
+        for name, s in res["scenarios"].items():
+            print(f"{'PASS' if s.get('passed') else 'FAIL'} {name}: status={s.get('status')} detected={s.get('detected')} "
+                  f"lead={s.get('lead_minutes')} min ({s.get('lead_windows')} windows) root={s.get('root_cause')} "
+                  f"in-window anomalies={s.get('anomalies_in_window')} normal spikes={s.get('normal_spikes_in_window')}")
+        print(json.dumps(res["summary"]))
+        return 0 if all(s.get("passed") for s in res["scenarios"].values()) else 1
+
+    if args.cmd == "llm":
+        from . import llm
+
+        res = llm.selftest()
+        print(json.dumps(res, indent=2, default=str))
+        return 0 if res.get("ok", res["provider"] != "anthropic") else 1
 
     if args.cmd == "serve":
         import uvicorn

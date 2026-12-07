@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from .settings import live_dir, load_settings
+from .sysinfo import peak_mb
 from .trace import utcnow
 
 SAFE_NAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -142,7 +143,7 @@ class LiveSpool:
         return {"sources": sources, **self._counters(), "analyzed_lines": self.analyzed_total,
                 "last_received_at": self.last_received_at, "analysis_running": self.running,
                 "interval_s": self.interval_s, "last_run": self.runs[-1] if self.runs else None,
-                "recent_runs": self.runs[-5:], "last_error": self.last_error}
+                "recent_runs": self.runs[-5:], "last_error": self.last_error, "peak_memory_mb": peak_mb()}
 
     # ------------------------------------------------------------------ background loop
     def start(self) -> None:

@@ -14,8 +14,8 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Checkpoint times / submission cut-off | TBD (ask mentors, §15) |
 | Judging criteria | TBD (ask mentors; §9 has what past editions scored) |
 | Architecture | Lean-4 + Verifier (`ARCHITECTURE.md`), chosen 7 Dec from the research report without a 4-way bench (no time) |
-| Runtime LLM | not chosen yet: `LLM_PROVIDER=none`, so every text comes from rules. `LLM_PROVIDER=fake` exists for tests only |
-| Python | 3.11 (`.venv`); Docker image `python:3.11-slim` |
+| Runtime LLM | **Claude (`claude-opus-5-5`, official `anthropic` SDK), built and tested with a stand-in client; not run live yet (no credentials on this PC).** Off by default (`LLM_PROVIDER=none` = rules text). `LLM_PROVIDER=anthropic` + `ant auth login` (laptop) or `ANTHROPIC_API_KEY` (Docker) turns it on; `python -m logpulse llm` checks the setup. Claude words the findings, the top 3 incidents, the top 3 High/Medium predictions and the briefing (≤ 10 calls per run), and answers open Advisor questions with read-only tools; the Verifier rejects any number or ID not in the facts, then rules text is used |
+| Python | 3.11 (`.venv`); Docker image `python:3.11-slim` (`docker compose up --build`: seed run + live API + dashboard, verified on Madhav's PC 7 Dec) |
 | Milestone 1 (Setup & Exploration) | **Done, verified 7 Dec ~14:40 IST.** `python -m logpulse explore data/raw/OpenStack` (12.4 s) writes `out/events.parquet` (207,820 rows), `out/windows.parquet`, `out/PROFILE.md` (files, parse rate 100 %, services, levels, top templates, key events, per-service baselines, early signals with real lines) and 8 charts in `out/charts/`. Also checked on HDFS, BGL and Apache samples |
 | Milestone 2 (Anomaly Detection) | **Done, verified 7 Dec ~16:25 IST.** Log Analysis Agent now also detects per session (OpenStack VM instance / HDFS block): D1 on slowest operation and errors, D2, D3, D5 n-gram event order. Each agent step is traced. `python -m logpulse detect data/raw/OpenStack` writes `out/FINDINGS.md`, `out/anomalies.parquet`, 2 charts. Full OpenStack: 8 anomalies, 7 in the failure-injected period (5 individual slow VM builds, 2 latency windows), 1 recurring error burst |
 | Milestone 3 (Predict & Recommend) | **Done, verified 7 Dec ~16:45 IST.** Correlation Agent: incidents with timeline, root-cause candidate, confidence, dependency order learned from shared request ids (full OpenStack: nova-api → nova-compute, 4,129 requests). Prediction Agent: risk 0–100 → H/M/L per service (end of logs + after each incident), trend time-to-alarm range, playbook actions with confidence/impact/recovery. Advisor answers root cause and what to do from them. Both appear in `out/FINDINGS.md` |
@@ -23,8 +23,10 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Accuracy (verified 7 Dec ~17:30 IST, `python -m logpulse eval`) | OpenStack per VM: precision 0.8, recall 1.0, F1 0.889 (4/4 failing VMs, 1 of 2,065 healthy flagged); found 1.1 min **after** the first failing VM started (detection, not early warning). BGL 2k windows: precision 0.67, recall 0.79, F1 0.73 (was 0.44 / 0.09 / 0.14 before the strong-FATAL rule); 31 of 53 anomalies contain alerts. Thunderbird 2k (no alerts): 1 false alarm (was 3), marked needs review. Robustness: `check` = 13/13 unseen runs finish cleanly, chaos folder OK, 5/5 invented LLM numbers rejected |
 | Day 2 end to end (verified 7 Dec ~17:15 IST) | **Done except the frontend and Docker (lane 2) and the runtime LLM (deferred).** Zoom handoff runs (Correlation → Log Analysis → Correlation; full OpenStack: 1 zoom, BGL 2k: 3). Incidents carry context (components, instances, versions, environment, dependencies; "not found" when absent) and a timeline with each anomaly's first log line. Predictions name the risk pattern. Advisor answers metric questions ("Why is CPU high?") and root cause with evidence + action. `out/FINDINGS.md` ends with a one-incident walkthrough (the Day 2 checkpoint answer) |
 | Live mode: logs over an HTTP API (verified 7 Dec ~19:25 IST) | **Done.** `python -m logpulse serve` starts an API (FastAPI, port 8000): log shippers `POST /api/logs` (raw lines or JSON events) and all four agents re-run on everything received every 15 s (micro-batch over a spool in `data/live/`, same pipeline, atomic publish). Results come back over `GET /api/anomalies`, `/api/incidents`, `/api/predictions`, `/api/trace`, `POST /api/ask`. `scripts/ship_logs.py` replays files as a stream or follows a growing file. Full OpenStack streamed over HTTP (207,820 lines in 20.8 s): background run at 70,312 lines (3 anomalies), final run 12.7 s = **same result as the file run** (8 anomalies, 3 incidents, P-001 nova-compute High 73.3) |
-| Works but simulated or mocked (say so in the demo) | No LLM (`LLM_PROVIDER=none`), so every sentence is rules text. Docker files not written or tested yet (lane 2) |
-| Next up | Remaining weaknesses in §14 notes (BGL anomaly precision, no lead time, HDFS 100k eval); zoom handoff; LLM adapter once chosen; dashboard PR from lane 2 |
+| Dashboard + Docker (verified 7 Dec ~23:15 IST) | **Done.** `app/dashboard.py`: Overview (service health), Trends (normal-period band, anomaly markers), Anomalies (votes, signals, evidence), Incidents (timeline, evidence graph, context), Predictions (risk chart, why, actions), Ask, Agents (graph, steps, Verifier verdicts, LLM calls), Validation (stress + eval), Live. `docker compose up --build -d` on Madhav's PC: seed run (full OpenStack: 8 anomalies, 3 incidents, P-001 High 73.3), API healthy, dashboard on :8501; logs streamed into the container's API were analysed and shown |
+| Stress test (verified 7 Dec ~23:30 IST) | `python -m logpulse stress` (164 s) → `out/STRESS.md`: **14 pass, 1 partial, 1 fail, 3 info, 1 n/a.** Pass: scenarios S1–S4 found + S3 root cause + S5 silent, 13/13 unseen, chaos, 1M lines 39 s / 670 MB peak, 6 LLM faults, grounding, determinism, Advisor exam 15/15 + 3/3 traps, prompt-injection safety, live API (200k lines, 0 lost, 3 re-analyses during ingest, GET p95 113 ms), bad requests. Partial: early warning S1 1.6 windows (S2 18, S4 2.0). Fail: HDFS 100k block recall 0.07 (P 0.88, F1 0.13) |
+| Works but simulated or mocked (say so in the demo) | Claude is built but not run live on this PC (no credentials): without `LLM_PROVIDER=anthropic` + a sign-in or key, every sentence is rules text. Scenario S1–S5 logs are synthetic (the 2k sample repeated into 6 h). HDFS 100k recall is weak (0.07) |
+| Next up | Sign in to Claude (`ant auth login` or `ANTHROPIC_API_KEY`) and run `python -m logpulse llm`; HDFS recall: try D3 without per-template standardisation with a time-split check (DECISIONS.md); rehearse the demo on the Docker deployment |
 
 ---
 
@@ -159,7 +161,7 @@ every LLM sentence ─► [Verifier] ─► approved | rules text | "needs human
 ---
 
 ## 6. Stack, layout and commands
-Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · matplotlib (PNG charts) · Streamlit · FastAPI + uvicorn (live mode API) · LangGraph · pydantic · python-dotenv · pyyaml · pytest. No LLM SDK until the provider is chosen. Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
+Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · matplotlib (PNG charts) · Streamlit · FastAPI + uvicorn (live mode API) · LangGraph · pydantic · python-dotenv · pyyaml · pytest. anthropic SDK (Claude, the runtime LLM; optional at run time). Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
 Runtime LLM goes through one wrapper, `src/logpulse/llm.py`: provider and model from `.env`, 20 s timeout, 1 retry, returns rules text on any failure. Don't hard-code model names.
 Some team laptops run Windows: use `pathlib`, keep the run path pure Python (no bash-only steps), and give PowerShell equivalents in the README.
 
@@ -179,6 +181,7 @@ Log-pulse/
 │   ├── ingest/        formats.py  reader.py  drain.py  fields.py
 │   ├── analysis/      features.py  detectors.py  sequences.py  fusion.py  evidence.py  findings.py
 │   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py  explore.py  detect.py
+│   ├── scenarios.py  stress.py  sysinfo.py   # S1-S5 injection, stress test T1-T12 + live load
 │   └── agents/        graph.py  analysis_agent.py  correlation_agent.py  prediction_agent.py
 │                      advisor_agent.py  tools.py
 ├── app/dashboard.py   # Streamlit, lane 2 (Kiyo)
@@ -196,6 +199,9 @@ python -m logpulse run <any file or folder>            # must work on unseen dat
 python -m logpulse check --quick                       # unseen + chaos + grounding, LLM off
 python -m logpulse eval                                # metrics vs labels, when labels exist
 python -m logpulse ask "Why is nova-compute at risk?"  # Advisor from the CLI
+python -m logpulse llm                                 # check the runtime LLM (Claude) setup with one tiny call
+python -m logpulse scenarios                           # inject failures S1-S5 into normal logs and score detection
+python -m logpulse stress [--quick]                    # stress test T1-T12 + live API load -> out/STRESS.md
 python -m logpulse serve                               # live mode: API on :8000, logs via POST /api/logs (docs at /docs)
 python scripts/ship_logs.py data/raw/OpenStack --rate 5000 --analyze   # stream files into the API
 streamlit run app/dashboard.py
@@ -248,7 +254,7 @@ docker compose up --build                              # dashboard on http://loc
 | Lane | Owner | Where | Owns (only they edit) | Day 1 | Day 2 |
 |---|---|---|---|---|---|
 | 1 Core + integration | Madhav | his PC, Claude Code | `src/logpulse/**`, `config/`, `scripts/`, `tests/`, `.github/`, `CLAUDE.md`, `ARCHITECTURE.md`, `DECISIONS.md` (lane 1 section), `requirements*`, `pyproject.toml`, `.env.example` | scaffold, Log Analysis Agent + tools, Verifier, findings, full OpenStack run | Correlation + zoom, Prediction + playbook, Advisor, LLM adapter, eval, robustness fixes |
-| 2 Dashboard + Docker | Kiyo | own laptop, Claude Code | `app/`, `Dockerfile`, `docker-compose.yml`, `.dockerignore` | pages 1–3 | pages 4–8, Docker |
+| 2 Dashboard + Docker | Madhav (teams reshuffled 7 Dec evening; was Kiyo) | his PC, Claude Code | `app/`, `Dockerfile`, `docker-compose.yml`, `.dockerignore` | pages 1–3 | pages 4–8, Docker |
 | 3 Data + robustness | TBD | own laptop | `docs/data-notes.md`, `docs/robustness.md`, `data/labels/`, `notebooks/` | data notes, parser check, label notes | unseen + chaos runs → issues; Advisor exam questions |
 | 4 Product + pitch | TBD | own laptop / GitHub web | `README.md`, `JUDGING.md`, `docs/pitch/`, `docs/demo-script.md` | mentor answers, clean-laptop README test, JUDGING.md, Day 1 checkpoint script | slides, demo script, backup recording, rehearsals, UX review |
 
@@ -304,6 +310,11 @@ Everyone must be able to explain the whole pipeline in 60 seconds (`ARCHITECTURE
 
 | 7 Dec 17:15 IST | Full OpenStack · BGL 2k | Day 2 features | Zoom: OpenStack I-003 refined to its first ERROR line at 16:30:35.360 (150 s windows); BGL 3 incidents zoomed. Accuracy unchanged by the Day 2 additions (OpenStack 0.8 / 1.0 / 0.889; BGL 0.674 / 0.790 / 0.727). Advisor: "Why is CPU high?" → CPU normally 5 %, highest 6.25 %, no anomaly involved it | `python -m logpulse detect data/raw/OpenStack` → `out/FINDINGS.md` (walkthrough section); `python -m logpulse ask "Why is CPU high?"` |
 | 7 Dec 19:25 IST | Full OpenStack sent over HTTP (live mode) | lines streamed · analysis · result vs file run | 207,820 lines in 20.8 s (2,000-line batches) · background run at 70,312 lines 17.4 s, final run 12.7 s · identical: 8 anomalies, 3 incidents, P-001 nova-compute High 73.3 | `python -m logpulse serve` + `python scripts/ship_logs.py <3 OpenStack logs> --rate 10000 --batch 2000 --analyze`; `GET /api/status` |
+
+| 7 Dec 23:10 IST | HDFS 100k (104,815 lines, 7,940 blocks, 313 labelled anomalous in the data; loglizer) | block-level P / R / F1 · lead | 0.88 / 0.07 / 0.13 (22 tp, 3 fp, 291 fn) · −10.1 min. 177 of the 313 failing blocks start inside the baseline slice and are never flagged; outside it recall is 22/136. Report PCA baseline F1 0.747: **not met** | `python scripts/get_data.py --hdfs100k`, `python -m logpulse run data/raw/HDFS_100k`, `eval` |
+| 7 Dec 23:20 IST | Synthetic scenarios (OpenStack 2k repeated to 6 h, 120 s windows) | S1–S5 | S1 error ramp found 3.3 min (1.6 windows) before the burst · S2 RAM ramp found 36 min (18 windows) before the slowdown · S3 one incident, root cause nova-compute · S4 latency ramp found 4.0 min (2 windows) before the outage · S5 5× INFO burst: silent, classed as a normal spike | `python -m logpulse scenarios` |
+| 7 Dec 23:30 IST | Full OpenStack replicated | scale | 10k lines 2.6 s / 267 MB · 100k 6.7 s / 399 MB · 1M 39.3 s / 670 MB peak (target < 180 s, < 2 GB) | `python -m logpulse stress` → `out/STRESS.md` |
+| 7 Dec 23:30 IST | Live API on 127.0.0.1 | 8 shippers × 25k lines + 4 readers | 200,000 lines in 19.3 s (10,373 lines/s), 0 lost (spool = received = analysed = 200,003), 0 errors, 3 analyses during ingest, GET p95 113 ms, Advisor p95 194 ms, server peak 616 MB; bad requests rejected (422/400) or sanitised | same |
 
 **Honesty notes on these numbers:** the two rules have no fitted parameter and were written from principle, then measured once. BGL 2k is a development sample (we had seen its aggregate scores, not its per-window labels). The guessed-level rule was motivated by Thunderbird's false alarms, so Thunderbird is no longer "unseen" for that rule.
 

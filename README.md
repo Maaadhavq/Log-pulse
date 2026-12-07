@@ -48,4 +48,13 @@ If PowerShell refuses to run `Activate.ps1`, skip activation and call `.\.venv\S
 - `python scripts/get_data.py --full` downloads the full OpenStack dataset (5.4 MB archive) into `data/raw/` (gitignored).
 
 ## Runtime LLM
-Not chosen yet. With `LLM_PROVIDER=none` (the default), every sentence comes from rules over computed facts, so nothing depends on a key or the network. See `.env.example`.
+Claude (`claude-opus-5-5`), optional. With `LLM_PROVIDER=none` (the default) every sentence comes from rules over computed facts, so nothing depends on a key or the network. To turn Claude on, set `LLM_PROVIDER=anthropic` in `.env` and sign in with `ant auth login` (a Claude Console account), or set `ANTHROPIC_API_KEY` in `.env` (needed in Docker). Check it with `python -m logpulse llm`. Numbers never come from the LLM: the Verifier rejects any sentence with a number or ID that is not in the facts, and the rules text is shown instead. See `.env.example`.
+
+## Live mode, dashboard, Docker
+```powershell
+python -m logpulse serve                         # API on :8000; send logs to POST /api/logs (docs at /docs)
+python scripts/ship_logs.py data/raw/OpenStack --rate 5000 --analyze
+streamlit run app/dashboard.py                   # dashboard on :8501 (8 pages + Live)
+docker compose up --build -d                     # all of it in Docker: dashboard :8501, API :8000
+python -m logpulse stress                        # stress test T1-T12 + live load -> out/STRESS.md
+```

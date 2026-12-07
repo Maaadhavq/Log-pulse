@@ -80,39 +80,18 @@ Rules: always go through `store.try_read_df` / `read_df` (short-lived read-only 
 | `GET /api/trace` | latest run's trace events |
 | `POST /api/ask` `{"question": "..."}` | the Advisor's answer object |
 
-## 5. Docker on the laptop
-The image must build its own data, because `data/raw/` and the database are not in git. A starting point. **Not tested yet: you own these files, verify with `docker compose up --build`.**
-```dockerfile
-# Dockerfile
-FROM python:3.11-slim
-WORKDIR /app
-COPY requirements.txt pyproject.toml ./
-COPY src ./src
-RUN pip install --no-cache-dir -r requirements.txt && pip install --no-cache-dir -e .
-COPY . .
-# data: full OpenStack (5.4 MB download); if offline, the committed sample still works
-RUN python scripts/get_data.py --full && python -m logpulse run data/raw/OpenStack \
-    || python -m logpulse run data/sample/OpenStack_2k.log
-EXPOSE 8501
-CMD ["streamlit", "run", "app/dashboard.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
+## 5. Docker on the laptop (done, verified 7 Dec)
+`Dockerfile`, `docker-compose.yml` and `.dockerignore` are in the repo. One image, three services sharing a named volume (`state`) for the database, artifacts and live spool:
+- `seed` runs all four agents once (full OpenStack from `./data/raw/OpenStack` if present, mounted read-only; otherwise the committed 2k sample), then exits.
+- `api` = `python -m logpulse serve --host 0.0.0.0` on port 8000 (live mode; docs at `/docs`).
+- `dashboard` = Streamlit on port 8501, talking to the API at `http://api:8000` for the Live page.
+```powershell
+docker compose up --build -d          # first build ~2 min (downloads python:3.11-slim + packages)
+docker compose ps                     # seed exited 0, api healthy, dashboard running
+python scripts/ship_logs.py data/raw/OpenStack --rate 5000 --analyze   # stream logs into the container
+docker compose down                   # stop (add -v to also delete the database volume)
 ```
-```yaml
-# docker-compose.yml
-services:
-  dashboard:
-    build: .
-    ports: ["8501:8501"]
-    env_file: [{path: .env, required: false}]
-```
-```text
-# .dockerignore
-.venv
-data/raw
-data/*.duckdb
-artifacts/runs
-.git
-```
-Build the image **before** the demo, at home or on a hotspot: pip downloads a few hundred MB of packages.
+If port 8000 or 8501 is taken on the host, set `LOGPULSE_API_PORT` / `LOGPULSE_DASHBOARD_PORT` (in `.env` or the shell) before `up`. Claude in Docker: put `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY=...` in `.env`; it is passed at run time and never copied into the image (`.dockerignore` excludes `.env`).
 
-## 6. Pages to build, in demo order (CLAUDE.md §7)
-1 Overview · 2 Trends (baseline band from `windows.in_baseline`, anomaly markers) · 3 Anomalies (table → votes, signals, evidence lines, normal spikes with reason) · 4 Incidents (timeline with first lines, context, root cause) · 5 Predictions (risk, risk pattern, why, ETA, actions) · 6 Ask · 7 Agents (from the trace: orchestrator → log_analysis tool steps → correlation → zoom → correlation → prediction → advisor; the zoom loop appears only when Correlation asked for it) · 8 Validation (`python -m logpulse check` and `python -m logpulse eval` results in `artifacts/eval/`). The current `app/dashboard.py` is a stub: replace it.
+## 6. Pages (built 7 Dec, `app/dashboard.py`), in demo order (CLAUDE.md §7)
+1 Overview · 2 Trends (baseline band from `windows.in_baseline`, anomaly markers) · 3 Anomalies (table → votes, signals, evidence lines, normal spikes with reason) · 4 Incidents (timeline with first lines, context, root cause) · 5 Predictions (risk, risk pattern, why, ETA, actions) · 6 Ask · 7 Agents (from the trace: orchestrator → log_analysis tool steps → correlation → zoom → correlation → prediction → advisor; the zoom loop appears only when Correlation asked for it) · 8 Validation (`python -m logpulse check` and `python -m logpulse eval` results in `artifacts/eval/`). All 8 pages plus a Live page exist; `tests/test_dashboard.py` renders every page headlessly.

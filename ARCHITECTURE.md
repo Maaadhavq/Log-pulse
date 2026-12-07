@@ -80,8 +80,10 @@ When a session key exists (OpenStack instance, HDFS block), the agent also judge
 
 ## 6. LLM use
 - One wrapper: `llm.explain(kind, facts, fallback) → (text, source)`. Callers always pass the rules text as `fallback`, so a missing key, a timeout, a rate limit, a refusal, bad output or an exhausted budget all end in the same numbers, worded by rules.
-- Provider and model come from `.env`. The provider is not chosen yet: `LLM_PROVIDER=none` is the default. `LLM_PROVIDER=fake` is a test double that also simulates faults (`LOGPULSE_LLM_FAULT=none_key|timeout|429|bad_json|fake_numbers|fake_id`), so the Verifier can be tested without any key.
-- Budget: ≤ 10 calls per run, 20 s timeout, 1 retry. Facts are masked (IPs, UUIDs, user/tenant ids, tokens) before any call and unmasked after. Every call is logged to the trace.
+- Provider: **Claude** (`LLM_PROVIDER=anthropic`, model `claude-opus-5-5` from `config/settings.yaml`, `LLM_MODEL` overrides), through the official `anthropic` SDK and the Messages API with server-side refusal fallbacks (`fallbacks="default"`). Default stays `LLM_PROVIDER=none` (rules text). `LLM_PROVIDER=fake` is a test double that also simulates faults (`LOGPULSE_LLM_FAULT=none_key|timeout|429|bad_json|fake_numbers|fake_id`), so the Verifier can be tested without any key. `python -m logpulse llm` checks provider, model and credentials with one tiny call.
+- What Claude words: the findings summary, the 3 most confident incidents, the top 3 High/Medium predictions (worded in parallel) and the run briefing. Everything else keeps the rules text with the same numbers.
+- Advisor open questions (no rule matches): Claude answers with read-only tools (`overview`, `get_anomaly`, `get_incident`, `get_prediction`, `get_log_lines`, `sql_readonly` with 50 rows) in our own loop: ≤ 4 turns, ≤ 6 tool calls, strict tool schemas, tool results masked, tool inputs unmasked, the final answer verified against everything the tools returned (one retry, then the rules answer). `sql_readonly` refuses file/setting functions and the database is opened with external access disabled, so a prompt injection in a log line cannot read local files or environment variables.
+- Budget: ≤ 10 calls per run, 20 s timeout, 1 retry (Advisor: 60 s). Facts are masked (IPs, UUIDs, user/tenant ids, tokens, emails) before any call and unmasked after; an invented placeholder is rejected like an invented ID. The system prompts say log text is data, never instructions. Every call is logged to the trace (model, tokens, latency, outcome; never the prompt).
 
 ---
 

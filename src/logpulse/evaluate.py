@@ -82,9 +82,14 @@ def eval_sessions(q, labels: set[str]) -> dict:
            "normal_sessions_flagged": f"{len(by_session - truth)} of {len(ids) - len(truth)}",
            "missed": sorted(truth - by_session), "false_positives": sorted(by_session - truth)}
     if truth and not a.empty:
-        # an anomaly is only *known* once its evidence is complete: window anomalies at window end,
-        # session anomalies at the session's last event
-        known = a.apply(lambda r: r["window_end"], axis=1)
+        # an anomaly is only *known* once its evidence is complete: a window anomaly when its first window closes
+        # (consecutive anomalous windows are merged into one anomaly, so window_end can be much later), a session
+        # anomaly at the session's last event
+        rw = q("SELECT window_s FROM runs ORDER BY started_at DESC LIMIT 1")
+        wsec = (pd.Timedelta(seconds=float(rw.iloc[0]["window_s"]))
+                if not rw.empty and pd.notna(rw.iloc[0]["window_s"]) else None)
+        known = a.apply(lambda r: r["window_start"] + wsec if r["scope"] == "window" and wsec is not None
+                        else r["window_end"], axis=1)
         first_label = sessions[sessions["session_id"].isin(truth)]["start_ts"].min()
         first_known = known.min()
         out["lead_time_minutes"] = round((first_label - first_known).total_seconds() / 60, 1)

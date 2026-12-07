@@ -63,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("--db")
     i.add_argument("--export", choices=["parquet", "csv"])
 
+    x = sub.add_parser("explore", help="Milestone 1: Parquet tables, out/PROFILE.md, charts, early signals")
+    x.add_argument("path")
+    x.add_argument("--out", default="out", help="output folder (default out/)")
+    x.add_argument("--db")
+    x.add_argument("--window", type=float, help="window size in seconds (default: from the time span)")
+
     for name, text in (("analyze", "re-run Log Analysis detection on the current database"),
                        ("correlate", "re-run the Correlation Agent on the current database"),
                        ("predict", "re-run the Prediction Agent on the current database")):
@@ -91,6 +97,19 @@ def main(argv: list[str] | None = None) -> int:
         res = run_pipeline(args.path, db=args.db, window_s=getattr(args, "window", None), export=args.export)
         _print_run(res)
         return 0 if res["status"] in ("ok", "partial") else 1
+
+    if args.cmd == "explore":
+        from . import explore
+
+        if not Path(args.path).exists():
+            print(f"not found: {args.path}", file=sys.stderr)
+            return 2
+        res = explore.run(args.path, out_dir=args.out, db=args.db, window_s=args.window)
+        _print_run(res["run"])
+        print(f"  profile: {res['profile_md']}")
+        print(f"  parquet: {', '.join(res['parquet'])}")
+        print(f"  charts:  {', '.join(res['charts'])}")
+        return 0
 
     if args.cmd in ("analyze", "correlate", "predict"):
         return _stage(args.cmd, args.db)

@@ -16,9 +16,11 @@ data/*.duckdb
 data/*.duckdb.wal
 artifacts/*
 !artifacts/.gitkeep
+out/*.parquet
 
-# Editors / notebooks / local agent settings
+# Editors / notebooks / local agent and tool caches
 .claude/
+.sf/
 .vscode/
 .idea/
 .ipynb_checkpoints/

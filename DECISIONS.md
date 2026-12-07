@@ -28,6 +28,9 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 - 2026-12-07 · Window size from active time when the data has gaps; empty windows kept only up to 3 after activity · full OpenStack has a 26 h gap (900 s → 600 s windows); Linux 2k took 16.9 s on a full empty grid, now 2.8 s · a full calendar grid
 - 2026-12-07 · Volume drops never vote alone; partial first/last windows excluded from volume · collection gaps and the cut-off last window look like outages (a false high-severity alarm on full OpenStack) · voting on every drop
 - 2026-12-07 · Files with "label" in the name are skipped by ingest · a folder run on full OpenStack would otherwise ingest anomaly_labels.txt (reading the answers) · trusting the caller to pass only logs
+- 2026-12-07 · matplotlib 3.11.2 added for Milestone 1 PNG charts (Madhav asked for PNGs) · plotly's PNG export needs kaleido plus a browser; matplotlib loads under Smart App Control · plotly + kaleido
+- 2026-12-07 · `explore` reuses `run` and reads the database, then writes `out/` · one parser and one set of numbers for the profile, the dashboard and the agents · a separate exploration script
+- 2026-12-07 · Early-signal error spikes report how many baseline windows had a similar rate · OpenStack's top 3 spikes are the periodic image-cache burst (7 similar baseline windows), so we say "recurring" instead of presenting them as new · listing z-scores alone
 - 2026-12-07 · Evidence order follows the signal (latency anomaly → the slow requests first) · A-0002's evidence first showed unrelated image-cache WARN lines · fixed WARN-first order
 
 ## Lane 2: dashboard + Docker (Kiyo)

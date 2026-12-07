@@ -16,6 +16,7 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Architecture | Lean-4 + Verifier (`ARCHITECTURE.md`), chosen 7 Dec from the research report without a 4-way bench (no time) |
 | Runtime LLM | not chosen yet: `LLM_PROVIDER=none`, so every text comes from rules. `LLM_PROVIDER=fake` exists for tests only |
 | Python | 3.11 (`.venv`); Docker image `python:3.11-slim` |
+| Milestone 1 (Setup & Exploration) | **Done, verified 7 Dec ~14:40 IST.** `python -m logpulse explore data/raw/OpenStack` (12.4 s) writes `out/events.parquet` (207,820 rows), `out/windows.parquet`, `out/PROFILE.md` (files, parse rate 100 %, services, levels, top templates, key events, per-service baselines, early signals with real lines) and 8 charts in `out/charts/`. Also checked on HDFS, BGL and Apache samples |
 | Works end-to-end (verified live) | `run` on any file or folder through LangGraph (4 agents + Verifier); Log Analysis: parsing (7 formats + fallback), Drain3, windows, quietest-slice baseline, D1–D4, fusion, S5 spike classifier, evidence, `findings.json`; Advisor rules answers with traps; `check` 13/13 unseen logs; dashboard stub (Kiyo is replacing it). Verified 7 Dec ~14:30 IST |
 | Works but simulated or mocked (say so in the demo) | Correlation and Prediction agents are stubs (they write nothing yet); no LLM (`LLM_PROVIDER=none`), so every sentence is rules text |
 | Next up | D5 + session-level detection (instances), then Day 2: Correlation, Prediction (§11) |
@@ -152,7 +153,7 @@ every LLM sentence ─► [Verifier] ─► approved | rules text | "needs human
 ---
 
 ## 6. Stack, layout and commands
-Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · Streamlit · LangGraph · pydantic · python-dotenv · pyyaml · pytest. No LLM SDK until the provider is chosen. Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
+Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · matplotlib (PNG charts) · Streamlit · LangGraph · pydantic · python-dotenv · pyyaml · pytest. No LLM SDK until the provider is chosen. Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
 Runtime LLM goes through one wrapper, `src/logpulse/llm.py`: provider and model from `.env`, 20 s timeout, 1 retry, returns rules text on any failure. Don't hard-code model names.
 Some team laptops run Windows: use `pathlib`, keep the run path pure Python (no bash-only steps), and give PowerShell equivalents in the README.
 
@@ -170,17 +171,19 @@ Log-pulse/
 │   ├── schema.py  store.py  settings.py  context.py  trace.py  llm.py  verifier.py  masking.py
 │   ├── ingest/        formats.py  reader.py  drain.py  fields.py
 │   ├── analysis/      features.py  detectors.py  fusion.py  evidence.py  findings.py
-│   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py
+│   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py  explore.py
 │   └── agents/        graph.py  analysis_agent.py  correlation_agent.py  prediction_agent.py
 │                      advisor_agent.py  tools.py
 ├── app/dashboard.py   # Streamlit, lane 2 (Kiyo)
 ├── artifacts/         # findings.json, runs/<run_id>/trace.jsonl, eval reports
+├── out/               # Milestone 1: PROFILE.md + charts/ (committed), *.parquet (gitignored)
 └── tests/             # smoke + robustness tests
 ```
 
 These commands must keep working on `main` at all times:
 ```bash
 python -m logpulse run data/sample/OpenStack_2k.log    # full pipeline on the demo sample
+python -m logpulse explore data/raw/OpenStack          # Milestone 1: out/PROFILE.md, Parquet, charts
 python -m logpulse run <any file or folder>            # must work on unseen data, no code change
 python -m logpulse check --quick                       # unseen + chaos + grounding, LLM off
 python -m logpulse eval                                # metrics vs labels, when labels exist

@@ -24,6 +24,7 @@ class RunContext:
     notes: list[str] = field(default_factory=list)
     profile: dict = field(default_factory=dict)  # dataset profile from ingest
     window_info: dict = field(default_factory=dict)  # window size + baseline chosen by features.build
+    zoom_results: dict = field(default_factory=dict)  # incident key -> refined onsets (Log Analysis zoom step)
 
     def q(self, sql: str, params: list | None = None) -> pd.DataFrame:
         return self.con.execute(sql, params or []).df()

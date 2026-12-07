@@ -27,7 +27,8 @@ Run the pipeline once and everything below is in `data/logpulse.duckdb` and `art
 | `templates` | template_id, template text, n, first_ts, last_ts, max_level | yes |
 | `windows` | per service × window: n_logs, error_rate, warn_rate, p50/p95_latency_ms, ram/disk/vcpu_pct, `in_baseline` (for the green band) | yes |
 | `anomalies` | see shape below; `scope` = window or session; `is_normal_spike` rows are S5 "normal" spikes | yes |
-| `incidents`, `predictions` | Day 2 (Correlation / Prediction agents) | **empty today: show an empty state** |
+| `incidents` | Correlation Agent: timeline (JSON; each entry has `first_line` {file, line, ts, text}), root_cause_candidate, confidence, narrative, `context` (JSON: components, hosts, instances, requests, versions, environment, dependencies; "not found in the evidence lines" when absent) | yes |
+| `predictions` | Prediction Agent: risk H/M/L, risk_score, ETA range, `drivers` (JSON: as_of, label, risk_patterns, factors with points, trends), actions (action, confidence, impact, recovery_time) | yes |
 | `artifacts/findings.json` | Day 1 summary text + profile | yes |
 | `artifacts/runs/<id>/trace.jsonl` | agent steps for the Agents page (`agent`, `event` start/end/tool, `tool`, `duration_ms`, `outputs`) | yes |
 | `out/PROFILE.md`, `out/FINDINGS.md`, `out/charts/*.png` | Milestone 1/2 reports and charts (you can embed the PNGs) | yes |
@@ -113,4 +114,4 @@ artifacts/runs
 Build the image **before** the demo, at home or on a hotspot: pip downloads a few hundred MB of packages.
 
 ## 6. Pages to build, in demo order (CLAUDE.md §7)
-1 Overview · 2 Trends (baseline band from `windows.in_baseline`, anomaly markers) · 3 Anomalies (table → votes, signals, evidence lines, normal spikes with reason) · 4 Incidents · 5 Predictions (empty states today) · 6 Ask · 7 Agents (from the trace: orchestrator → log_analysis tool steps → correlation → prediction → advisor) · 8 Validation (`python -m logpulse check` results). The current `app/dashboard.py` is a stub: replace it.
+1 Overview · 2 Trends (baseline band from `windows.in_baseline`, anomaly markers) · 3 Anomalies (table → votes, signals, evidence lines, normal spikes with reason) · 4 Incidents (timeline with first lines, context, root cause) · 5 Predictions (risk, risk pattern, why, ETA, actions) · 6 Ask · 7 Agents (from the trace: orchestrator → log_analysis tool steps → correlation → zoom → correlation → prediction → advisor; the zoom loop appears only when Correlation asked for it) · 8 Validation (`python -m logpulse check` and `python -m logpulse eval` results in `artifacts/eval/`). The current `app/dashboard.py` is a stub: replace it.

@@ -62,7 +62,9 @@ def _lines_block(rows: pd.DataFrame) -> str:
     out = ["```text"]
     for r in rows.itertuples():
         text = r.message.split("\n")[0]
-        out.append(f"{r.source_file}:{r.line_no}  {text[:300]}")
+        if len(text) > 300:  # keep the start (time, service) and the end (the message itself)
+            text = f"{text[:90]} … {text[-200:]}"
+        out.append(f"{r.source_file}:{r.line_no}  {text}")
     out.append("```")
     return "\n".join(out)
 

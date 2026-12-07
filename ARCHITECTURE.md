@@ -87,7 +87,7 @@ When a session key exists (OpenStack instance, HDFS block), the agent also judge
 
 ## 7. Orchestration
 - LangGraph `StateGraph`. The state holds the run id, paths, ids, the LLM budget and zoom requests; the data stays in DuckDB.
-- Edges: `log_analysis → correlation → (zoom → correlation)* → prediction → advisor → end`. The zoom loop is bounded (≤ 1 per incident, ≤ 3 per run).
+- Edges: `log_analysis → correlation → (zoom → correlation)* → prediction → advisor → end`. The zoom loop is bounded (≤ 1 per incident, ≤ 3 per run). Correlation asks for a zoom when an incident's confidence is below 0.7 or two services went wrong in the same window; Log Analysis looks again with windows 4× finer and returns each service's first abnormal line (a real ERROR/FATAL line, an operation slower than the normal 99.5th percentile, or a never-seen message type); the second Correlation pass uses those start times for the root cause and adds 0.05 confidence.
 - If LangGraph cannot be imported (Windows App Control has blocked native wheels on this PC before), the same node functions run in a plain sequential runner with the same loop bounds.
 - Trace: every node appends a JSON line to `artifacts/runs/<run_id>/trace.jsonl` with agent, start/end time, inputs, outputs, LLM calls and Verifier verdicts. `artifacts/runs/latest.txt` holds the newest run id. The Agents page draws the graph from this file.
 

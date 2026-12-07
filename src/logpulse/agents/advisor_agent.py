@@ -32,6 +32,8 @@ INTENTS = [
                               r"(i |we )?(fix|resolve|recover)|what action|remediat)", re.I)),
     ("root_cause", re.compile(r"\b(root cause|which service (failed|broke|started|caused)|caused|origin|first broke)\b",
                               re.I)),
+    ("metric", re.compile(r"\b(cpu|vcpu|processor|memory|ram|mem|disk|storage|latency|slow|slowness|response time|"
+                          r"build time|error rate|errors?)\b", re.I)),
     ("when_start", re.compile(r"\bwhen\b", re.I)),
     ("why", re.compile(r"\bwhy\b", re.I)),
 ]
@@ -40,6 +42,12 @@ NOT_SERVICES = {"e.g", "i.e", "etc", "vs", "error_rate", "warn_rate", "p95_laten
 
 
 RISK = {"H": "High", "M": "Medium", "L": "Low"}
+
+
+def _clip(text: str, head: int = 40, tail: int = 130) -> str:
+    """Long log lines: keep the start (time, service) and the end (the message itself)."""
+    t = str(text).split("\n")[0]
+    return t if len(t) <= head + tail + 5 else f"{t[:head]} … {t[-tail:]}"
 
 
 def _num(v, fmt: str = ".4g") -> str:
@@ -124,7 +132,7 @@ def _overview(q, svc, question):
     lines = _evidence(q, anoms[:2])
     facts["evidence"] = lines
     if lines:
-        parts.append("Evidence: " + " | ".join(f"{l['file']}:{l['line']} {l['text'][:160]}" for l in lines))
+        parts.append("Evidence: " + " | ".join(f"{l['file']}:{l['line']} {_clip(l['text'])}" for l in lines))
     needs = any(a.get("needs_review") for a in anoms[:1])
     return facts, " ".join(parts), [a["anomaly_id"] for a in anoms] + [p["prediction_id"] for p in preds], needs
 
@@ -161,12 +169,35 @@ def _what_to_do(q, svc, question):
 
 
 def _root_cause(q, svc, question):
-    incs = tools.incidents(q, 1)
+    incs = tools.incidents(q, 20)
+    if svc:
+        incs = [i for i in incs if svc in (i.get("services") or [])] or incs
     if incs:
         i = incs[0]
-        text = (f"{i['incident_id']}: the root-cause candidate is {i['root_cause_candidate']} "
-                f"(confidence {_num(i['confidence'], '.2f')}), the earliest anomalous component in the chain.")
-        return {"incident": i}, text, [i["incident_id"]], bool(i.get("needs_review"))
+        root = i["root_cause_candidate"]
+        tl = i.get("timeline") or []
+        first = tl[0] if tl else {}
+        cites = [i["incident_id"]] + ([first["anomaly_id"]] if first.get("anomaly_id") else [])
+        parts = [f"{i['incident_id']} ({i.get('title')}): the root-cause candidate is {root} (confidence "
+                 f"{_num(i['confidence'], '.2f')}), the earliest anomalous component in the chain."]
+        if first:
+            parts.append(f"First signal: {first['anomaly_id']} at {first['ts']}: {first['signal']}.")
+        fl = first.get("first_line") if first else None
+        if fl:
+            parts.append(f"Evidence: {fl['file']}:{fl['line']} {_clip(fl['text'])}")
+        cx = i.get("context") or {}
+        inst = cx.get("instances")
+        if isinstance(inst, dict) and inst.get("count"):
+            parts.append(f"Affected: {inst['count']} VM instance(s) in the evidence.")
+        if isinstance(cx.get("dependencies"), list) and cx["dependencies"]:
+            parts.append(f"Dependencies: {'; '.join(cx['dependencies'][:2])}.")
+        p = tools.get_prediction(q, root)
+        if p and p.get("actions"):
+            a0 = p["actions"][0]
+            parts.append(f"Recommended ({p['prediction_id']}): {a0['action']} (confidence "
+                         f"{_num(a0.get('confidence'), '.2f')}). I recommend; a human approves.")
+            cites.append(p["prediction_id"])
+        return {"incident": i, "prediction": p}, " ".join(parts), cites, bool(i.get("needs_review"))
     early = tools.earliest_anomalies(q, svc, 1)
     if not early:
         return {"anomalies": []}, "No anomaly was confirmed, so there is no root-cause candidate.", [], False
@@ -174,6 +205,59 @@ def _root_cause(q, svc, question):
     text = (f"No correlated incident yet. The earliest confirmed anomaly is {_describe(a)} "
             f"So {a['service']} is the first place to look; this needs human review until correlation confirms it.")
     return {"anomaly": a}, text, [a["anomaly_id"]], True
+
+
+METRICS = [  # question words -> (windows column, label, anomaly signal names that count as this metric)
+    (re.compile(r"\b(cpu|vcpu|processor)\b", re.I), "vcpu_pct", "CPU / vCPU used (%)", {"vcpu_pct"}),
+    (re.compile(r"\b(memory|ram|mem)\b", re.I), "ram_pct", "RAM used (%)", {"ram_pct"}),
+    (re.compile(r"\b(disk|storage)\b", re.I), "disk_pct", "disk used (%)", {"disk_pct"}),
+    (re.compile(r"\b(latency|slow|slowness|response time|build time)\b", re.I), "p95_latency_ms",
+     "latency p95 (ms)", {"p95_latency_ms", "max_latency_ms"}),
+    (re.compile(r"\b(error rate|errors?)\b", re.I), "error_rate", "error rate", {"error_rate", "n_error", "rate_5xx"}),
+]
+
+
+def _metric(q, svc, question):
+    """'Why is CPU high?': answer from the metric's own numbers per service (normal, highest, latest), the
+    anomalies whose signal is this metric, and any trend the Prediction Agent found."""
+    col, label, names = next((c, l, n) for rx, c, l, n in METRICS if rx.search(question))
+    sql = f"SELECT service, window_start, {col} AS v, in_baseline FROM windows WHERE {col} IS NOT NULL"
+    w = q(sql + (" AND service = ?" if svc else ""), [svc] if svc else [])
+    if w.empty:
+        scope = f" for {svc}" if svc else ""
+        return ({"metric": col}, f"There is no {label} data in these logs{scope}, so I can't tell. Needs human "
+                                 "review if you see it on another system.", [], True)
+    rows, parts, cites = [], [], []
+    for s, part in w.groupby("service"):
+        base = part[part["in_baseline"]]["v"]
+        top = part.loc[part["v"].idxmax()]
+        last = part.sort_values("window_start").iloc[-1]
+        rows.append({"service": s, "normal": float(base.median()) if len(base) else None, "max": float(top["v"]),
+                     "max_at": str(top["window_start"]), "latest": float(last["v"]), "latest_at": str(last["window_start"])})
+        normal = f"normally {_num(float(base.median()))}" if len(base) else "no normal-period value"
+        parts.append(f"{label} for {s}: {normal}, highest {_num(float(top['v']))} at {top['window_start']}, "
+                     f"latest {_num(float(last['v']))}.")
+    anoms = [a for a in tools.top_anomalies(q, svc, 50)
+             if any(isinstance(sg, dict) and sg.get("metric") in names for sg in (a.get("signals") or []))]
+    if anoms:
+        parts.append("It left its normal range in: " + "; ".join(_describe(a) for a in anoms[:3]))
+        lines = _evidence(q, anoms[:2])
+        if lines:
+            parts.append("Evidence: " + " | ".join(f"{l['file']}:{l['line']} {_clip(l['text'])}" for l in lines))
+        cites += [a["anomaly_id"] for a in anoms[:3]]
+    else:
+        parts.append(f"No anomaly involved {label}: it stayed within its normal range, so it is not what went wrong "
+                     "here.")
+    for p in tools.predictions(q, 20):
+        tr = [t for t in ((p.get("drivers") or {}).get("trends") or []) if t.get("metric") == col and t.get("points")]
+        if tr and (not svc or p["service"] == svc):
+            t = tr[0]
+            parts.append(f"Trend ({p['prediction_id']}, as of {(p.get('drivers') or {}).get('as_of')}): {p['service']} "
+                         f"{col} rising {_num(t['slope_per_h'])}/h (R² {_num(t['r2'], '.2f')}"
+                         f"{', low confidence' if t['r2'] < 0.5 else ''}).")
+            cites.append(p["prediction_id"])
+            break
+    return {"metric": col, "per_service": rows, "anomalies": anoms[:3]}, " ".join(parts), cites, False
 
 
 def _when_start(q, svc, question):
@@ -195,7 +279,7 @@ def _explain_id(q, svc, question):
         return {"id": ident}, f"I have no {ident} in this run.", [], True
     if kind == "A":
         lines = _evidence(q, [obj], per=5)
-        text = _describe(obj) + (" Evidence: " + " | ".join(f"{l['file']}:{l['line']} {l['text'][:160]}"
+        text = _describe(obj) + (" Evidence: " + " | ".join(f"{l['file']}:{l['line']} {_clip(l['text'])}"
                                                             for l in lines) if lines else "")
         return {"anomaly": obj, "evidence": lines}, text, [ident], bool(obj.get("needs_review"))
     if kind == "I":
@@ -206,7 +290,7 @@ def _explain_id(q, svc, question):
             f"{_num(obj['risk_score'], '.0f')}). {obj.get('explanation') or ''}", [ident], bool(obj.get("needs_review")))
 
 
-HANDLERS = {"explain_id": _explain_id, "what_to_do": _what_to_do, "root_cause": _root_cause,
+HANDLERS = {"explain_id": _explain_id, "what_to_do": _what_to_do, "root_cause": _root_cause, "metric": _metric,
             "when_start": _when_start, "why": _overview, "overview": _overview}
 
 

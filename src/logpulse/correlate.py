@@ -6,10 +6,16 @@
   more often than the reverse, A is upstream of B. No service names are hard-coded.
 - Root-cause candidate = the earliest anomalous component; ties go to the upstream service.
 - Confidence comes from the amount of supporting evidence (see _confidence); < 0.6 -> needs human review.
+- Zoom handoff: for an incident with low confidence (< 0.7) or an unclear order of services, Correlation asks the
+  Log Analysis Agent to look again at finer windows (at most `max_zooms` per run, once per incident). On the second
+  pass the refined start times decide the root cause and add confidence.
+- Each incident is enriched with context found in its evidence lines (components, hosts, VM instances, versions,
+  environment, learned dependencies), and its timeline carries each anomaly's most telling log line.
 """
 from __future__ import annotations
 
 import json
+import re
 
 import pandas as pd
 
@@ -120,6 +126,9 @@ def run(ctx) -> dict:
     for i in range(len(rows)):
         groups.setdefault(find(i), []).append(i)
 
+    zoomed: dict = ctx.zoom_results  # filled by the Log Analysis Agent's zoom step (second pass only)
+    zoom_budget = int(ctx.settings["correlation"]["max_zooms"]) - len(zoomed)
+    zoom_requests: list[dict] = []
     records = []
     for n, idx in enumerate(sorted(groups.values(), key=lambda g: rows[g[0]]["window_start"]), start=1):
         members = [rows[i] for i in idx]
@@ -132,28 +141,50 @@ def run(ctx) -> dict:
                 if any((m["service"], o["service"]) in deps for o in early if o is not m):
                     root, dep_used = m["service"], True
                     break
+        key = members[0]["anomaly_id"]
+        zoom = zoomed.get(key)
+        onsets = {s: pd.Timestamp(v["onset"]) for s, v in (zoom or {}).get("services", {}).items() if v.get("onset")}
+        if len(onsets) > 1:  # the zoom found who went wrong first, at a finer resolution
+            root = min(onsets, key=onsets.get)
         others = [m for m in members if m["service"] != root]
         lead = bool(others) and min(o["window_start"] for o in others) - first_start >= window
         key_links = sum(1 for i in idx if "shared ids" in link_kind.get(i, set())) // 2
         conf, why = _confidence(members, key_links, dep_used, lead)
+        if onsets:
+            conf = round(min(conf + 0.05, 0.95), 2)
+            why.append(f"start times refined by zoom ({zoom['fine_window_s']:g} s windows)")
         first = min(members, key=lambda m: m["window_start"])
         title = f"{_phrase(first)} in {', '.join(services)}"
+        lines = _first_lines(ctx, members)
         timeline = [{"ts": str(m["window_start"]), "anomaly_id": m["anomaly_id"], "service": m["service"],
                      "scope": m["scope"], "session_id": m["session_id"], "severity": m["severity"],
-                     "detectors": m["detectors"], "signal": _sig_text(m)} for m in members]
+                     "detectors": m["detectors"], "signal": _sig_text(m), "first_line": lines.get(m["anomaly_id"])}
+                    for m in members]
         end = max(m["window_end"] for m in members)
+        context = _context(ctx, members, services, deps)
+        ambiguous = len({m["service"] for m in early}) > 1
+        if zoom is None and zoom_budget > 0 and (conf < 0.7 or ambiguous):
+            zoom_requests.append({"key": key, "incident": f"I-{n:03d}", "services": services,
+                                  "start": str(first_start - window), "end": str(end + window),
+                                  "reason": "order of services unclear" if ambiguous else
+                                  f"low confidence ({conf:.2f})"})
+            zoom_budget -= 1
         facts = {"incident": f"I-{n:03d}", "title": title, "start": str(first_start), "end": str(end),
                  "services": services, "root_cause_candidate": root, "confidence": conf,
-                 "confidence_reasons": why, "timeline": timeline,
-                 "dependencies": [{"upstream": u, "downstream": d, "requests": c} for (u, d), c in deps.items()]}
+                 "confidence_reasons": why, "timeline": timeline, "context": context, "zoom": zoom}
         dep_note = ""
         ups = [f"{u} → {d}" for (u, d) in deps if u in services or d in services]
         if ups:
             dep_note = f" Learned dependency order: {', '.join(ups)}."
+        zoom_note = ""
+        if onsets:
+            z = zoom["services"][root]
+            zoom_note = (f" Zoom ({zoom['fine_window_s']:g} s windows): {root}'s first abnormal line at {z['onset']} "
+                         f"({z['file']}:{z['line']}, {z['why']}).")
         rules = (f"I-{n:03d} {title}. It started at {first_start} in {root} with {first['anomaly_id']} "
                  f"({_sig_text(first)}). {len(members)} anomal{'y' if len(members) == 1 else 'ies'} until {end} "
                  f"across {', '.join(services)}. Root-cause candidate: {root}, the earliest anomalous component; "
-                 f"confidence {conf:.2f} ({'; '.join(why)}).{dep_note}")
+                 f"confidence {conf:.2f} ({'; '.join(why)}).{zoom_note}{dep_note}")
         review = conf < 0.6
         if review:
             rules += " Needs human review: little supporting evidence."
@@ -161,10 +192,62 @@ def run(ctx) -> dict:
         records.append({"incident_id": f"I-{n:03d}", "start_ts": first_start, "end_ts": end,
                         "services": json.dumps(services), "anomaly_ids": json.dumps([m["anomaly_id"] for m in members]),
                         "root_cause_candidate": root, "confidence": conf, "timeline": json.dumps(timeline, default=str),
-                        "title": title, "narrative": exp.text, "narrative_source": exp.source, "needs_review": review})
+                        "title": title, "narrative": exp.text, "narrative_source": exp.source, "needs_review": review,
+                        "context": json.dumps(context, default=str)})
     store.insert_df(ctx.con, "incidents", pd.DataFrame(records))
-    return {"n_incidents": len(records), "zoom_requests": [],
+    return {"n_incidents": len(records), "zoom_requests": zoom_requests,
+            "zoomed_incidents": len(zoomed),
             "dependencies": [f"{u}->{d} ({c})" for (u, d), c in deps.items()],
             "incidents": [{"id": r["incident_id"], "title": r["title"], "root": r["root_cause_candidate"],
-                           "confidence": r["confidence"]} for r in records],
-            "note": "zoom handoff not built yet"}
+                           "confidence": r["confidence"]} for r in records]}
+
+
+VERSION_RE = re.compile(r"\b(?:version|ver|release|build)[\s=:]+v?(\d+(?:\.\d+){1,3})\b|\bv(\d+\.\d+\.\d+)\b", re.I)
+ENV_RE = re.compile(r"\b(prod|production|staging|stage|preprod|uat|qa|dev|development|test)\b", re.I)
+ENV_KV_RE = re.compile(r"\benv(?:ironment)?\s*[=:]\s*([A-Za-z][\w-]*)", re.I)
+
+
+def _evidence_rows(ctx, refs: list[dict]) -> pd.DataFrame:
+    refs = [r for r in refs if r.get("file") is not None][:80]
+    if not refs:
+        return pd.DataFrame()
+    cond = " OR ".join("(source_file = ? AND line_no = ?)" for _ in refs)
+    params = [v for r in refs for v in (r["file"], int(r["line"]))]
+    return ctx.q(f"""SELECT source_file, line_no, ts, service, host, component, instance_id, request_id, message
+                     FROM events WHERE {cond}""", params)
+
+
+def _first_lines(ctx, members: list[dict]) -> dict[str, dict]:
+    """The most telling evidence line of each anomaly (evidence is stored most-telling first)."""
+    out = {}
+    for m in members:
+        ev = _evidence_rows(ctx, m["evidence_line_nos"][:1])
+        if not ev.empty:
+            r = ev.iloc[0]
+            out[m["anomaly_id"]] = {"file": r["source_file"], "line": int(r["line_no"]), "ts": str(r["ts"]),
+                                    "text": str(r["message"]).split("\n")[0][:220]}
+    return out
+
+
+def _context(ctx, members: list[dict], services: list[str], deps: dict) -> dict:
+    """Enrichment from the incident's evidence lines: components, hosts, instances, versions, environment,
+    dependencies. Only what the logs contain; anything absent is reported as not found."""
+    ev = _evidence_rows(ctx, [r for m in members for r in m["evidence_line_nos"][:10]])
+    nf = "not found in the evidence lines"
+    if ev.empty:
+        return {"services": services, "note": nf}
+    msgs = [str(x) for x in ev["message"]]
+    versions = sorted({g for msg in msgs for mm in VERSION_RE.finditer(msg) for g in mm.groups() if g})
+    envs = {mm.group(1).lower() for s in list(ev["source_file"]) + [str(h) for h in ev["host"].dropna()]
+            for mm in ENV_RE.finditer(str(s))}
+    envs |= {mm.group(1).lower() for msg in msgs for mm in ENV_KV_RE.finditer(msg)}
+    inst = sorted(set(ev["instance_id"].dropna()))
+    comps = ev["component"].dropna().value_counts().head(5)
+    dep_list = [f"{u} → {d} ({c} shared requests)" for (u, d), c in deps.items() if u in services or d in services]
+    return {"services": services,
+            "components": [f"{k} ({int(v)})" for k, v in comps.items()] or nf,
+            "hosts": sorted(set(ev["host"].dropna()))[:10] or nf,
+            "instances": {"count": len(inst), "examples": inst[:5]} if inst else nf,
+            "requests": int(ev["request_id"].dropna().nunique()),
+            "versions": versions or nf, "environment": sorted(envs) or nf,
+            "dependencies": dep_list or "none learned for these services"}

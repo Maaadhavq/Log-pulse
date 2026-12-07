@@ -55,6 +55,7 @@ TABLES: dict[str, list[tuple[str, str]]] = {
         ("anomaly_ids", "VARCHAR"), ("root_cause_candidate", "VARCHAR"), ("confidence", "DOUBLE"),
         ("timeline", "VARCHAR"), ("title", "VARCHAR"), ("narrative", "VARCHAR"),
         ("narrative_source", "VARCHAR"), ("needs_review", "BOOLEAN"),
+        ("context", "VARCHAR"),  # JSON: components, hosts, instances, versions, environment, dependencies
     ],
     "predictions": [
         ("prediction_id", "VARCHAR"), ("service", "VARCHAR"), ("risk", "VARCHAR"), ("risk_score", "DOUBLE"),
@@ -73,7 +74,7 @@ JSON_COLUMNS: dict[str, set[str]] = {
     "windows": {"template_counts"},
     "sessions": {"event_seq"},
     "anomalies": {"detectors", "votes", "signals", "evidence_line_nos", "top_templates"},
-    "incidents": {"services", "anomaly_ids", "timeline"},
+    "incidents": {"services", "anomaly_ids", "timeline", "context"},
     "predictions": {"drivers", "actions", "evidence_ids"},
     "verifier_log": {"rejected_tokens"},
 }

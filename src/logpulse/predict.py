@@ -20,6 +20,11 @@ import pandas as pd
 from . import llm, recommend, store
 
 TREND_METRICS = ["error_rate", "p95_latency_ms", "ram_pct", "disk_pct", "vcpu_pct"]
+# risk patterns named on the slide (error spike, resource saturation, increasing latency) + two more we see
+RISK_PATTERNS = {"error_rate": "error spike", "n_error": "error spike", "rate_5xx": "error spike",
+                 "p95_latency_ms": "increasing latency", "max_latency_ms": "increasing latency",
+                 "ram_pct": "resource saturation", "disk_pct": "resource saturation", "vcpu_pct": "resource saturation",
+                 "log_volume": "volume change"}
 FLOORS = {"error_rate": 0.01, "ram_pct": 1.0, "disk_pct": 1.0, "vcpu_pct": 1.0}
 SEV_POINTS = {"high": 25, "medium": 15, "low": 8}
 LOOKBACK = 6
@@ -144,6 +149,11 @@ def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts)
     upstream = [i for i in active.itertuples() if svc in json.loads(i.services) and i.root_cause_candidate != svc]
     if upstream:
         signals.append("root_cause_other_service")
+    patterns = list(dict.fromkeys(RISK_PATTERNS[s] for s in signals if s in RISK_PATTERNS))
+    if len(recent) and not patterns:  # only novelty / order / mix detectors fired
+        patterns = ["unusual behaviour (new, rare or out-of-order messages)"]
+    if upstream:
+        patterns.append(f"upstream dependency ({upstream[0].root_cause_candidate})")
     text = " ".join(t["template"] for tt in recent["top_templates"] for t in json.loads(tt))
     if not factors:
         actions = [{"action": "No action needed; keep watching the trends", "confidence": 0.8, "impact": "none",
@@ -157,7 +167,8 @@ def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts)
             "eta_minutes_low": round(60 * eta["eta_low_h"], 1) if eta else None,
             "eta_minutes_high": round(60 * eta["eta_high_h"], 1) if eta and eta.get("eta_high_h") is not None else None,
             "eta_confidence": eta["confidence"] if eta else None,
-            "drivers": {"as_of": str(as_of), "label": label, "factors": factors, "trends": trends},
+            "drivers": {"as_of": str(as_of), "label": label, "risk_patterns": patterns, "factors": factors,
+                        "trends": trends},
             "actions": actions, "evidence_ids": evidence, "needs_review": review}
 
 
@@ -173,8 +184,9 @@ def _rules_text(p: dict) -> str:
                f" Time to alarm level: {p['eta_minutes_low']:.0f}–{hi} min ({p['eta_confidence']} confidence).")
     acts = "; ".join(f"{i + 1}) {a['action']} (confidence {a['confidence']:.2f}, impact: {a['impact']}, recovery: "
                      f"{a['recovery_time']})" for i, a in enumerate(p["actions"]))
-    out = f"{p['service']}: {name} risk (score {p['risk_score']:g}) as of {d['as_of']} ({d['label']}). Why: {why}.{eta} " \
-          f"What next: {acts}. We recommend; a human approves every action."
+    pat = f" Risk pattern: {', '.join(d['risk_patterns'])}." if d.get("risk_patterns") else ""
+    out = f"{p['service']}: {name} risk (score {p['risk_score']:g}) as of {d['as_of']} ({d['label']}).{pat} Why: {why}." \
+          f"{eta} What next: {acts}. We recommend; a human approves every action."
     return out + (" Needs human review." if p["needs_review"] else "")
 
 

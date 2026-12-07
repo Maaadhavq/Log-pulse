@@ -182,7 +182,7 @@ def write_findings(q, res: dict, a: pd.DataFrame, run: pd.Series, names: list[st
     keys = q("""SELECT count(DISTINCT request_id) AS request_ids, count(DISTINCT instance_id) AS instance_ids,
                        count(DISTINCT CASE WHEN session_id LIKE 'blk_%' THEN session_id END) AS block_ids
                 FROM events""").iloc[0]
-    md += ["## Inputs for Day 2 (correlation and prediction)", "",
+    md += ["## Linking keys and metrics in these logs", "",
            f"- Keys that link events across services: {int(keys['request_ids']):,} request ids, "
            f"{int(keys['instance_ids']):,} instance ids, {int(keys['block_ids']):,} block ids.",
            f"- Services with confirmed anomalies: {', '.join(sorted(conf['service'].unique())) if len(conf) else 'none'}.",
@@ -203,24 +203,87 @@ def _incident_sections(q) -> list[str]:
     incs = q("SELECT * FROM incidents ORDER BY start_ts")
     if incs.empty:
         md += ["_No incidents._", ""]
-    for r in incs.itertuples():
-        md += [f"### {r.incident_id}: {r.title} · root cause **{r.root_cause_candidate}** · confidence "
-               f"{r.confidence:.2f}{' · needs human review' if r.needs_review else ''}", "", r.narrative, "",
-               _table(pd.DataFrame([{"time": str(t["ts"])[:19], "anomaly": t["anomaly_id"], "service": t["service"],
-                                     "scope": t["scope"], "severity": t["severity"], "signal": t["signal"]}
-                                    for t in json.loads(r.timeline)])), ""]
+    else:
+        md += [_table(pd.DataFrame([{"id": r.incident_id, "start": str(r.start_ts)[:19], "title": r.title,
+                                     "root cause": r.root_cause_candidate, "confidence": r.confidence,
+                                     "anomalies": len(json.loads(r.anomaly_ids)),
+                                     "review": "yes" if r.needs_review else "no"} for r in incs.itertuples()])), ""]
+        detail = incs.sort_values(["confidence", "start_ts"], ascending=[False, True]).head(5)
+        for r in detail.sort_values("start_ts").itertuples():
+            cx = json.loads(r.context) if isinstance(r.context, str) else {}
+            md += [f"### {r.incident_id}: {r.title} · root cause **{r.root_cause_candidate}** · confidence "
+                   f"{r.confidence:.2f}{' · needs human review' if r.needs_review else ''}", "", r.narrative, "",
+                   "Context (from the evidence lines): " + "; ".join(
+                       f"{k}: {v if not isinstance(v, (list, dict)) else json.dumps(v, default=str)}"
+                       for k, v in cx.items() if k != "services"), "",
+                   _table(pd.DataFrame([{"time": str(t["ts"])[:19], "anomaly": t["anomaly_id"], "service": t["service"],
+                                         "severity": t["severity"], "signal": t["signal"],
+                                         "first line": (f"{t['first_line']['file']}:{t['first_line']['line']}"
+                                                        if t.get("first_line") else "-")}
+                                        for t in json.loads(r.timeline)])), ""]
+        if len(incs) > len(detail):
+            md += [f"_{len(incs) - len(detail)} more incidents in the table above; details in `incidents`._", ""]
     md += ["## Predictions and recommended actions (Prediction Agent)", "",
            "Risk 0–100 = recent anomalies (max 50) + persistence (20) + rising trend towards the alarm level (20) "
            "+ precursor templates (10) + spread across services (10). High ≥ 70, Medium 40–69, Low < 40. "
            "We recommend; a human approves every action.", ""]
     preds = q("SELECT * FROM predictions ORDER BY prediction_id")
     if not preds.empty:
-        md += [_table(pd.DataFrame([{"id": r.prediction_id, "service": r.service, "as of": json.loads(r.drivers)["as_of"][:19],
-                                     "risk": r.risk, "score": r.risk_score,
+        md += [_table(pd.DataFrame([{"id": r.prediction_id, "service": r.service,
+                                     "as of": json.loads(r.drivers)["as_of"][:19], "risk": r.risk,
+                                     "score": r.risk_score,
+                                     "risk pattern": ", ".join(json.loads(r.drivers).get("risk_patterns") or []) or "-",
                                      "top action": (json.loads(r.actions) or [{}])[0].get("action", "-")}
                                     for r in preds.itertuples()])), ""]
-        for r in preds[preds["risk"].isin(["H", "M"])].itertuples():
+        for r in preds[preds["risk"].isin(["H", "M"])].head(5).itertuples():
             md += [f"### {r.prediction_id} · {r.service} · {r.risk}", "", r.explanation, ""]
+    md += _walkthrough(q)
+    return md
+
+
+def _walkthrough(q) -> list[str]:
+    """Day 2 checkpoint: one incident traced from the first signal to the recommended action, evidence at each step."""
+    from .agents.advisor_agent import answer_with
+
+    incs = q("SELECT * FROM incidents ORDER BY confidence DESC, start_ts")
+    if incs.empty:
+        return []
+    # trace the incident behind the highest-risk prediction, so every step (and the Advisor) talks about the same one
+    top = q("SELECT evidence_ids FROM predictions ORDER BY risk_score DESC LIMIT 1")
+    linked = [x for x in (json.loads(top.iloc[0]["evidence_ids"]) if not top.empty else []) if str(x).startswith("I-")]
+    pick = incs[incs["incident_id"].isin(linked)]
+    i = (pick if not pick.empty else incs).iloc[0]
+    tl, cx = json.loads(i["timeline"]), json.loads(i["context"]) if isinstance(i["context"], str) else {}
+    first = tl[0]
+    a = tools.get_anomaly(q, first["anomaly_id"])
+    lines = tools.get_log_lines(q, a["evidence_line_nos"], limit=3) if a else []
+    root = i["root_cause_candidate"]
+    pred = q("""SELECT * FROM predictions WHERE service = ? AND list_contains(from_json(evidence_ids, '["VARCHAR"]'), ?)
+                ORDER BY risk_score DESC LIMIT 1""", [root, i["incident_id"]])
+    if pred.empty:
+        pred = q("SELECT * FROM predictions WHERE service = ? ORDER BY risk_score DESC LIMIT 1", [root])
+    trace_steps = [t for t in trace.read_trace() if t.get("event") == "end" and t.get("agent") != "orchestrator"]
+    md = ["## End to end: one incident from the first signal to the recommended action", "",
+          "This answers the Day 2 checkpoint: *correlate, predict and recommend with clear evidence*.", "",
+          "**Agents in this run:** " + " → ".join(f"{t['agent']} ({t.get('duration_ms', 0):.0f} ms)" for t in trace_steps),
+          "", f"1. **Log Analysis Agent** flagged {first['anomaly_id']} in {first['service']} at {first['ts']}: "
+          f"{first['signal']} (detectors: {', '.join(first['detectors'])}).", "",
+          _lines_block(pd.DataFrame([{"source_file": x["file"], "line_no": x["line"], "message": x["text"]}
+                                     for x in lines])) if lines else "", "",
+          f"2. **Correlation Agent** linked {len(tl)} anomal{'y' if len(tl) == 1 else 'ies'} into {i['incident_id']} "
+          f"({i['title']}) and named **{root}** as the root-cause candidate, confidence {i['confidence']:.2f}. "
+          f"Context: {json.dumps({k: v for k, v in cx.items() if k in ('components', 'instances', 'dependencies')}, default=str)}.",
+          ""]
+    if not pred.empty:
+        p = pred.iloc[0]
+        acts = json.loads(p["actions"])
+        md += [f"3. **Prediction Agent** rated {root} **{ {'H': 'High', 'M': 'Medium', 'L': 'Low'}[p['risk']] }** "
+               f"(score {p['risk_score']:g}, {p['prediction_id']}).", "", p["explanation"], "",
+               "4. **Recommended actions** (we recommend; a human approves and runs them):", "",
+               _table(pd.DataFrame([{"action": x["action"], "confidence": x.get("confidence"), "impact": x.get("impact"),
+                                     "recovery time": x.get("recovery_time")} for x in acts])), ""]
+    reply = answer_with(q, f"What should I do about {root}?")
+    md += [f"5. **Advisor Agent**, asked *\"What should I do about {root}?\"*: {reply['answer']}", ""]
     return md
 
 

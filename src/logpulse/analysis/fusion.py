@@ -174,9 +174,29 @@ def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> i
     return _store(ctx, records + list(extra_records or []))
 
 
+def _baseline_too_short(ctx) -> str:
+    """Too little normal data to be sure of anything: every anomaly then says so (PES rule: 'I am not sure')."""
+    b = ctx.settings["baseline"]
+    minutes = ctx.window_info.get("baseline_minutes")
+    active = ctx.window_info.get("baseline_active_windows")
+    if minutes is None:
+        return ""
+    if minutes < float(b.get("min_minutes", 60)) or active < int(b.get("min_windows", 20)):
+        return (f"the normal period covers only {minutes:g} minutes ({active} windows with logs), too little to be "
+                "sure what normal looks like")
+    return ""
+
+
 def _store(ctx, records: list[dict]) -> int:
     if not records:
         return 0
+    short = _baseline_too_short(ctx)
+    if short:
+        for r in records:
+            if not r["is_normal_spike"]:
+                r["needs_review"] = True
+                r["reason"] += f" Needs human review: {short}."
+        ctx.notes.append(f"baseline too short: {short}")
     df = pd.DataFrame(records).sort_values(["window_start", "service", "scope"]).reset_index(drop=True)
     df["anomaly_id"] = [f"A-{i + 1:04d}" for i in range(len(df))]
     store.insert_df(ctx.con, "anomalies", df)

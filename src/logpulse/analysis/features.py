@@ -99,6 +99,7 @@ def build(ctx) -> dict:
     g["n_bad"] = g["n_error"] + g["n_warn"]
     s0, s1 = _quietest_slice(g, float(cfg["baseline"]["fraction"]), cfg["baseline"]["mode"])
     base_lo, base_hi = b_min + s0, b_min + s1  # [lo, hi)
+    base_active = int((g["n_logs"].iloc[s0:s1] > 0).sum())
 
     # per-service grid: every window with logs plus up to 3 empty windows after each one, so silence right
     # after activity shows (an outage) while long collection gaps don't blow up the table
@@ -154,6 +155,7 @@ def build(ctx) -> dict:
         "baseline_start": str(pd.to_datetime(base_lo * wms, unit="ms")),
         "baseline_end": str(pd.to_datetime(base_hi * wms, unit="ms")),
         "baseline_mode": cfg["baseline"]["mode"], "n_sessions": int(len(sessions)),
+        "baseline_minutes": round((base_hi - base_lo) * window_s / 60, 1), "baseline_active_windows": base_active,
     }
     return {"empty": False, "windows": w, "matrix": mat, "base_counts": base_counts, "sessions": sessions,
             "window_s": window_s}

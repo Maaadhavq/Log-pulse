@@ -40,6 +40,10 @@ def _stage(name: str, db: str | None) -> int:
     with store.write_session(db, fresh=False) as con:
         ctx = RunContext(run_id=run_id, con=con, settings=load_settings(), trace=Trace(run_id))
         ctx.profile = _load_profile()
+        row = con.execute("SELECT window_s, baseline_start, baseline_end FROM runs "
+                          "ORDER BY started_at DESC LIMIT 1").fetchone()
+        if row and row[0]:  # correlate/predict need the run's window size and baseline
+            ctx.window_info = {"window_s": float(row[0]), "baseline_start": str(row[1]), "baseline_end": str(row[2])}
         out = fn({"run_id": run_id}, ctx)
         ctx.flush_verifier_log()
     print(json.dumps(out, indent=2, default=str)[:2000])
@@ -58,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--window", type=float, help="window size in seconds (default: automatic)")
     r.add_argument("--export", choices=["parquet", "csv"], help="also export structured events")
 
-    i = sub.add_parser("ingest", help="parse only (same as run, kept for the slide step names)")
+    i = sub.add_parser("ingest", help="same as run (the whole pipeline); kept for the slide step names")
     i.add_argument("path")
     i.add_argument("--db")
     i.add_argument("--export", choices=["parquet", "csv"])
@@ -161,8 +165,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{mark} {row['input']:24s} status={row['status']:8s} parse={row['parse_rate']:.3f} "
                   f"ts={row.get('ts_rate', 0):.3f} events={row.get('events')} anomalies={row.get('anomalies')} "
                   f"{row['seconds']}s {'; '.join(row.get('errors') or [])[:200]}")
+        ch, gr = res["chaos"], res["grounding"]
+        print(f"{'PASS' if ch['ok'] else 'FAIL'} chaos: {ch['input']} status={ch['status']} events={ch.get('events')} "
+              f"skipped={ch.get('skipped')} {'; '.join(ch.get('errors') or [])[:200]}")
+        print(f"{'PASS' if gr['ok'] else 'FAIL'} grounding: {gr['input']}: {gr.get('fake_rejected')}/"
+              f"{gr.get('llm_attempts')} invented numbers rejected, anomalies with < 3 evidence lines and no review "
+              f"flag: {gr.get('short_evidence_without_review')}, invented number in output: "
+              f"{gr.get('fake_number_in_output')}")
         print(json.dumps(res["summary"]))
-        return 0 if res["summary"]["crashes"] == 0 else 1
+        s = res["summary"]
+        return 0 if s["crashes"] == 0 and s["chaos_ok"] and s["grounding_ok"] else 1
     return 2
 
 

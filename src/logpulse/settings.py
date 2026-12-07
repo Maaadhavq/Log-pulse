@@ -12,7 +12,7 @@ ROOT = Path(os.environ.get("LOGPULSE_HOME") or Path(__file__).resolve().parents[
 
 DEFAULTS: dict[str, Any] = {
     "windows": {"target_min": 150, "target_max": 400, "min_seconds": 10, "max_seconds": 3600},
-    "baseline": {"fraction": 0.35, "mode": "quietest"},
+    "baseline": {"fraction": 0.35, "mode": "quietest", "min_minutes": 60, "min_windows": 20},
     "drain": {"sim_th": 0.7, "depth": 5, "max_children": 100},
     "detectors": {
         "z_threshold": 3.5,

@@ -141,16 +141,32 @@ TS_PATTERNS: list[tuple[re.Pattern, Callable]] = [
 TS_SEARCH_CHARS = 120
 
 
+FULL_DATE_RE = re.compile(r"(?<!\d)(?P<y>(?:19|20)\d{2})[.\-/](?P<mo>\d{2})[.\-/](?P<d>\d{2})(?!\d)")
+NO_YEAR_CONVS = {_ts_syslog, _ts_mmdd, _ts_time}
+
+
 def find_timestamp(line: str) -> tuple[datetime | None, int]:
-    """Return (timestamp, end position) for the first recognisable timestamp near the start of the line."""
+    """Return (timestamp, end position) for the first recognisable timestamp near the start of the line.
+
+    A match without a year (syslog "Nov 9 12:01:01", time-only) borrows the date from a full date elsewhere in the
+    head of the line (e.g. Thunderbird's "2005.11.09"), so dates stay real when the line carries one.
+    """
     head = line[:TS_SEARCH_CHARS]
     for regex, conv in TS_PATTERNS:
         m = regex.search(head)
         if m:
             try:
-                return conv(m), m.end()
+                ts = conv(m)
             except (ValueError, OverflowError, OSError, KeyError):
                 continue
+            if conv in NO_YEAR_CONVS:
+                d = FULL_DATE_RE.search(head)
+                if d:
+                    try:
+                        ts = ts.replace(year=int(d["y"]), month=int(d["mo"]), day=int(d["d"]))
+                    except ValueError:
+                        pass
+            return ts, m.end()
     return None, 0
 
 

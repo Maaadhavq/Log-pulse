@@ -10,6 +10,8 @@ windows:
 baseline:
   fraction: 0.35         # quietest contiguous 35 % of the timeline
   mode: quietest         # quietest | earliest
+  min_minutes: 60        # shorter normal period -> every anomaly "needs human review"
+  min_windows: 20        # ... or fewer windows with logs in it
 
 drain:
   sim_th: 0.7            # report §8: masking + sim 0.7 + depth 5 = 0.811 grouping accuracy

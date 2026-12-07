@@ -84,7 +84,9 @@
 **What it shows:** the slowest-5 % response time per window. Blue (bottom) = nova-api requests, under half a second. Orange (top) = nova-compute VM build times, about 21 seconds normally.
 
 **Say (point at the left, 14 May):**
-> "This is the strongest early signal. In the first stretch, which is the file where the dataset authors **injected failures**, nova-compute's VM build time jumps from its normal **21 seconds to about 30–32 seconds**, roughly **z = 8 to 10**, far outside normal. The log lines behind it say things like *'Took 51.59 seconds to build instance'*. Everywhere else the line is flat. So slower VM builds were the warning sign in that period."
+> "This is the strongest signal. In the first stretch, which is the file where the dataset authors **injected failures**, nova-compute's VM build time jumps from its normal **21 seconds to about 30–32 seconds**, roughly **z = 8 to 10**, far outside normal. The log lines behind it say things like *'Took 51.59 seconds to build instance'*. Everywhere else the line is flat. Afterwards we checked against the dataset's answer key: our per-VM check flagged **all 4 VMs labelled as failing, and 1 healthy one** (precision 0.8, recall 1.0)."
+
+**Be precise if asked "how early?":** it is caught within about **1 minute** after the first failing VM starts. That's fast detection, not a long-range early warning. Don't claim it warned before the failure.
 
 ### 5b. Error spikes: found, and honestly labelled
 **Show:** `charts/error_rate.png`, then "Top 3 error spikes" in PROFILE.md with its log lines.
@@ -114,7 +116,7 @@
 ---
 
 ## 7. Close (~10 s)
-> "So: we read everything automatically and found that one service, nova-compute, carries almost all errors. We separated a recurring harmless error from real signals, and the early warning in the failure period was **VM build time rising about 50 %**. Every number comes from code, and every claim points to real log lines. Tomorrow the Correlation and Prediction agents turn these signals into a predicted incident with a recommended action."
+> "So: we read everything automatically and found that one service, nova-compute, carries almost all errors. We separated a recurring harmless error from real signals, and the signal in the failure period was **VM build time rising about 50 %**, which pointed at exactly the 4 failing VMs. Every number comes from code, and every claim points to real log lines. The Correlation and Prediction agents turn these signals into incidents, a risk rating and a recommended action."
 
 ---
 
@@ -128,4 +130,6 @@
 | Why are errors not your main signal? | Because the same errors happen in normal periods. Flagging them would be a false alarm. |
 | What if the logs are a totally different system? | Same command; the format is detected automatically, with a fallback for unknown formats. 13 unseen log types parsed at 100 %. |
 | How long does it take? | About 12 seconds for 207,820 lines on a laptop. |
+| How accurate is it? | Scored with `python -m logpulse eval` against the dataset's own labels. OpenStack, per VM: 4 of 4 failing VMs found, 1 false alarm out of 2,065 healthy VMs. On BGL it misses most alert windows (recall 0.09) because single error lines in sparse windows don't vote; we say so. |
+| Did it warn early? | Not really: about 1 minute after the first failing VM started. Fast detection, not a long-range forecast. |
 | What does the LLM do? | Nothing on Day 1. All numbers and text here come from code. An LLM may only reword facts later, and a Verifier rejects any number it invents. |

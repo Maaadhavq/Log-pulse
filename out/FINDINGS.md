@@ -1,6 +1,6 @@
 # Findings: `data\raw\OpenStack`
 
-Milestone 2 report from run `20261207T110857Z-2846` (`python -m logpulse detect`). Every number comes from code; every anomaly links to real log lines.
+Milestone 2 report from run `20261207T112038Z-6c7c` (`python -m logpulse detect`). Every number comes from code; every anomaly links to real log lines.
 
 ## Summary
 
@@ -17,12 +17,12 @@ Parsed 207,820 lines from 4 file(s) (format: openstack; parse rate 100.0%), from
 
 | step | ms | output |
 |---|---|---|
-| ingest | 7206 | {"files": 4, "formats": {"skipped": 1, "openstack": 3}, "events": 207820, "parse_rate": 1.0, "templates": 59} |
-| windows_and_baseline | 393.8 | {"window_s": 600.0, "n_windows": 557, "baseline_start": "2017-05-16 13:30:00", "baseline_end": "2017-05-17 12:10:00", "n_sessions": 2069} |
-| window_detectors_D1_D4 | 927.7 | {"D1": 26, "D2": 0, "D3": 1, "D4": 10} |
-| session_detectors_D1_D2_D3_D5 | 195.7 | {"n_sessions": 2069, "baseline_sessions": 1314, "gapped_sessions": 1, "fired": {"D1": 5, "D2": 0, "D3": 2, "D5": 3}, "anomalies": 5} |
-| fusion_spikes_evidence | 27.8 | {"confirmed": 8, "normal_spikes": 0} |
-| findings | 2.5 | {"anomalies": 8} |
+| ingest | 2.746e+04 | {"files": 4, "formats": {"skipped": 1, "openstack": 3}, "events": 207820, "parse_rate": 1.0, "templates": 59} |
+| windows_and_baseline | 1356 | {"window_s": 600.0, "n_windows": 557, "baseline_start": "2017-05-16 13:30:00", "baseline_end": "2017-05-17 12:10:00", "n_sessions": 2069} |
+| window_detectors_D1_D4 | 4608 | {"D1": 26, "D2": 0, "D3": 1, "D4": 10} |
+| session_detectors_D1_D2_D3_D5 | 1027 | {"n_sessions": 2069, "baseline_sessions": 1314, "gapped_sessions": 1, "fired": {"D1": 5, "D2": 0, "D3": 2, "D5": 3}, "anomalies": 5} |
+| fusion_spikes_evidence | 122.2 | {"confirmed": 8, "normal_spikes": 0} |
+| findings | 13.9 | {"anomalies": 8} |
 
 
 ## Detector activity

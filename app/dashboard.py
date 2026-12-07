@@ -67,7 +67,7 @@ def top_bar() -> None:
     labels = [s[0] for s in sets]
     current = (data.run_row(rid).get("input_path") or "") if rid else ""
     idx = next((i for i, (_, p) in enumerate(sets) if Path(p).resolve() == Path(current).resolve()), 0) if current else 0
-    bar = st.columns([3.0, 1.5, 3.0, 1.9, 1.1, 1.7], vertical_alignment="bottom")
+    bar = st.columns([2.6, 1.5, 3.4, 2.0, 0.6, 1.5], vertical_alignment="bottom")
     pick = bar[0].selectbox("Dataset", labels, index=idx if labels else None, key="dataset",
                             help="The current run's input is preselected; pick another and press Run pipeline")
     if bar[1].button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
@@ -79,11 +79,11 @@ def top_bar() -> None:
     bar[2].segmented_control("Time range", data.PRESETS, key="range_preset")
     with bar[3]:
         ui.md(f'<div style="padding-bottom:6px">{llm_pill()}</div>')
-    with bar[4].popover("Theme", icon=":material/contrast:"):
+    with bar[4].popover(":material/contrast:", help="Theme"):
         st.markdown(f"Now: **{theme.tokens()['mode']}**. Dark is the default for ops rooms and projectors. "
                     "Switch with the **⋮** menu (top right) → **Settings** → **Theme**: Light, Dark or System. "
                     "Charts and badges follow automatically.")
-    bar[5].toggle("Projector mode", key="projector", help="18 px text, taller rows, hides secondary panels")
+    bar[5].toggle("Projector", key="projector", help="Projector mode: 18 px text, taller rows, hides secondary panels")
 
 
 def filter_row() -> None:

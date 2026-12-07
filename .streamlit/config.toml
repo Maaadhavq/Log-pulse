@@ -20,7 +20,7 @@ secondaryBackgroundColor = "#ffffff"
 textColor = "#191919"
 
 [client]
-toolbarMode = "minimal"
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false

@@ -106,7 +106,8 @@ html, body, [data-testid="stAppViewContainer"] {{ font-size:{base}px; }}
 .lp-card {{ background: var(--lp-surface); border: 1px solid var(--lp-border); border-radius: 8px; padding: 14px 16px;
   {'' if t['mode'] == 'dark' else 'box-shadow: 0 1px 2px rgba(0,0,0,0.04);'} }}
 .lp-tile .lp-label {{ font-size: {base - 1}px; color: var(--lp-ink2); }}
-.lp-tile .lp-value {{ font-size: {base * 2.3:.0f}px; color: var(--lp-ink); line-height: 1.15; font-weight: 600; }}
+.lp-tile .lp-value {{ font-size: clamp({base * 1.45:.0f}px, 2.1vw, {base * 2.3:.0f}px); color: var(--lp-ink);
+  line-height: 1.15; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
 .lp-tile .lp-sub {{ font-size: {base - 1}px; color: var(--lp-ink2); }}
 .lp-delta-good {{ color: var(--lp-good); }} .lp-delta-bad {{ color: var(--lp-bad); }}
 .lp-badge {{ display:inline-flex; align-items:center; gap:5px; padding:2px 10px 2px 8px; border-radius:999px;

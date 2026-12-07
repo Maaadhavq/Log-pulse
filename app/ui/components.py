@@ -131,7 +131,8 @@ def stat_tile(label: str, value: str, sub: str = "", delta: str = "", good: bool
     """text_value=True for a name instead of a number (smaller, never wraps mid-word)."""
     cls = "" if good is None else ("lp-delta-good" if good else "lp-delta-bad")
     tip = f' title="{html.escape(help_text)}"' if help_text else ""
-    vstyle = ' style="font-size:1.45em;overflow-wrap:normal;word-break:keep-all"' if text_value else ""
+    vstyle = (' style="font-size:1.3em;white-space:normal;overflow:visible;word-break:keep-all;overflow-wrap:normal"'
+              if text_value else "")
     return (f'<div class="lp-card lp-tile"{tip}><div class="lp-label">{html.escape(label)}</div>'
             f'<div class="lp-value"{vstyle}>{value}</div>'
             + (f'<div class="lp-sub {cls}">{delta}</div>' if delta else "")

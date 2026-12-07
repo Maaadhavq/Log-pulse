@@ -67,23 +67,23 @@ def top_bar() -> None:
     labels = [s[0] for s in sets]
     current = (data.run_row(rid).get("input_path") or "") if rid else ""
     idx = next((i for i, (_, p) in enumerate(sets) if Path(p).resolve() == Path(current).resolve()), 0) if current else 0
-    bar = st.columns([2.6, 1.5, 3.4, 2.0, 0.6, 1.5], vertical_alignment="bottom")
-    pick = bar[0].selectbox("Dataset", labels, index=idx if labels else None, key="dataset",
-                            help="The current run's input is preselected; pick another and press Run pipeline")
-    if bar[1].button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
-                     width="stretch"):
+    bar = st.container(horizontal=True, wrap=True, vertical_alignment="bottom", gap="medium")
+    pick = bar.selectbox("Dataset", labels, index=idx if labels else None, key="dataset", width=300,
+                         help="The current run's input is preselected; pick another and press Run pipeline")
+    if bar.button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
+                  width="content"):
         path = dict(sets).get(pick)
         if path:
             ss["job"] = runner.start(path)
             st.rerun()
-    bar[2].segmented_control("Time range", data.PRESETS, key="range_preset")
-    with bar[3]:
-        ui.md(f'<div style="padding-bottom:6px">{llm_pill()}</div>')
-    with bar[4].popover(":material/contrast:", help="Theme"):
+    bar.segmented_control("Time range", data.PRESETS, key="range_preset", width="content")
+    bar.markdown(f'<div style="padding-bottom:8px">{llm_pill()}</div>', unsafe_allow_html=True, width="content")
+    with bar.popover(":material/contrast:", help="Theme", width="content"):
         st.markdown(f"Now: **{theme.tokens()['mode']}**. Dark is the default for ops rooms and projectors. "
                     "Switch with the **⋮** menu (top right) → **Settings** → **Theme**: Light, Dark or System. "
                     "Charts and badges follow automatically.")
-    bar[5].toggle("Projector", key="projector", help="Projector mode: 18 px text, taller rows, hides secondary panels")
+    bar.toggle("Projector", key="projector", width="content",
+               help="Projector mode: 18 px text, taller rows, hides secondary panels")
 
 
 def filter_row() -> None:
@@ -149,7 +149,9 @@ if (!doc.__lpKeys) { doc.__lpKeys = true; let armed = false, timer = null;
   doc.addEventListener("keydown", (ev) => {
     const tag = (ev.target.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || ev.target.isContentEditable || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    if (armed && map[ev.key]) { armed = false; const a = doc.querySelector('a[href$="/' + map[ev.key] + '"]');
+    if (armed && map[ev.key]) { armed = false;
+      const a = map[ev.key] === "overview" ? doc.querySelector('[data-testid="stSidebarNav"] a')
+                                           : doc.querySelector('a[href$="/' + map[ev.key] + '"]');
       if (a) { a.click(); ev.preventDefault(); } return; }
     if (ev.key === "g") { armed = true; clearTimeout(timer); timer = setTimeout(() => { armed = false; }, 1200); }
   });

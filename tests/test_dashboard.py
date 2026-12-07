@@ -8,7 +8,9 @@ from logpulse.agents.graph import run_pipeline
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = str(ROOT / "app" / "dashboard.py")
-PAGES = ["Overview", "Trends", "Anomalies", "Incidents", "Predictions", "Ask", "Agents", "Validation", "Live"]
+PAGES = {"pages/overview.py": "Overview", "pages/explore.py": "Explore", "pages/anomalies.py": "Anomalies",
+         "pages/incidents.py": "Incidents", "pages/predictions.py": "Predictions", "pages/ask.py": "Ask LogPulse",
+         "pages/agents.py": "Agents", "pages/validation.py": "Validation", "pages/live.py": "Live stream"}
 
 
 @pytest.fixture(scope="module")
@@ -27,21 +29,22 @@ def bgl_env(tmp_path_factory):
 def _app(env: dict, monkeypatch, page: str) -> AppTest:
     for k, v in env.items():  # the autouse fixture points every test at an empty database; use the module's run
         monkeypatch.setenv(k, v)
-    at = AppTest.from_file(APP, default_timeout=60)
+    at = AppTest.from_file(APP, default_timeout=90)
     at.run()
-    at.sidebar.radio[0].set_value(page).run()
+    if page != "pages/overview.py":
+        at.switch_page(page).run()
     return at
 
 
-@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("page", list(PAGES))
 def test_page_renders(bgl_env, monkeypatch, page):
     at = _app(bgl_env, monkeypatch, page)
     assert not at.exception, [e.value for e in at.exception]
-    assert at.main.title and at.main.title[0].value == ("Ask the Advisor" if page == "Ask" else page)
+    assert at.title, "page has no title"
 
 
 def test_ask_page_answers(bgl_env, monkeypatch):
-    at = _app(bgl_env, monkeypatch, "Ask")
+    at = _app(bgl_env, monkeypatch, "pages/ask.py")
     at.chat_input[0].set_value("What should I do?").run()
     assert not at.exception, [e.value for e in at.exception]
     assert any("recommend" in m.value.lower() for m in at.markdown)

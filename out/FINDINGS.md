@@ -1,6 +1,6 @@
 # Findings: `data\raw\OpenStack`
 
-Milestone 2 report from run `20261207T105454Z-e41a` (`python -m logpulse detect`). Every number comes from code; every anomaly links to real log lines.
+Milestone 2 report from run `20261207T110857Z-2846` (`python -m logpulse detect`). Every number comes from code; every anomaly links to real log lines.
 
 ## Summary
 
@@ -17,12 +17,12 @@ Parsed 207,820 lines from 4 file(s) (format: openstack; parse rate 100.0%), from
 
 | step | ms | output |
 |---|---|---|
-| ingest | 7099 | {"files": 4, "formats": {"skipped": 1, "openstack": 3}, "events": 207820, "parse_rate": 1.0, "templates": 59} |
-| windows_and_baseline | 398.6 | {"window_s": 600.0, "n_windows": 557, "baseline_start": "2017-05-16 13:30:00", "baseline_end": "2017-05-17 12:10:00", "n_sessions": 2069} |
-| window_detectors_D1_D4 | 911.3 | {"D1": 26, "D2": 0, "D3": 1, "D4": 10} |
-| session_detectors_D1_D2_D3_D5 | 197.5 | {"n_sessions": 2069, "baseline_sessions": 1314, "gapped_sessions": 1, "fired": {"D1": 5, "D2": 0, "D3": 2, "D5": 3}, "anomalies": 5} |
-| fusion_spikes_evidence | 35.6 | {"confirmed": 8, "normal_spikes": 0} |
-| findings | 4.7 | {"anomalies": 8} |
+| ingest | 7206 | {"files": 4, "formats": {"skipped": 1, "openstack": 3}, "events": 207820, "parse_rate": 1.0, "templates": 59} |
+| windows_and_baseline | 393.8 | {"window_s": 600.0, "n_windows": 557, "baseline_start": "2017-05-16 13:30:00", "baseline_end": "2017-05-17 12:10:00", "n_sessions": 2069} |
+| window_detectors_D1_D4 | 927.7 | {"D1": 26, "D2": 0, "D3": 1, "D4": 10} |
+| session_detectors_D1_D2_D3_D5 | 195.7 | {"n_sessions": 2069, "baseline_sessions": 1314, "gapped_sessions": 1, "fired": {"D1": 5, "D2": 0, "D3": 2, "D5": 3}, "anomalies": 5} |
+| fusion_spikes_evidence | 27.8 | {"confirmed": 8, "normal_spikes": 0} |
+| findings | 2.5 | {"anomalies": 8} |
 
 
 ## Detector activity
@@ -165,6 +165,64 @@ The first confirmed anomaly of each service in the timeline, i.e. the earliest p
 ## Volume spikes classified as normal (S5)
 
 _none_
+
+## Incidents (Correlation Agent)
+
+Anomalies close in time are linked when they share a service, a request/instance/block id in their evidence, or a dependency learned from shared request ids. Root-cause candidate = earliest anomalous component.
+
+### I-001: latency rise in nova-compute · root cause **nova-compute** · confidence 0.80
+
+I-001 latency rise in nova-compute. It started at 2017-05-14 21:00:00 in nova-compute with A-0001 (p95_latency_ms 2.976e+04 vs baseline 2.106e+04 (z 8.3)). 3 anomalies until 2017-05-14 21:10:00 across nova-compute. Root-cause candidate: nova-compute, the earliest anomalous component; confidence 0.80 (3 anomalies; 1 link(s) by shared request/instance/block ids). Learned dependency order: nova-api → nova-compute.
+
+| time | anomaly | service | scope | severity | signal |
+|---|---|---|---|---|---|
+| 2017-05-14 21:00:00 | A-0001 | nova-compute | window | medium | p95_latency_ms 2.976e+04 vs baseline 2.106e+04 (z 8.3) |
+| 2017-05-14 21:07:37 | A-0002 | nova-compute | session | high | max_latency_ms 4.281e+04 vs baseline 2.054e+04 (z 21.7) |
+| 2017-05-14 21:08:40 | A-0003 | nova-compute | session | medium | max_latency_ms 3.032e+04 vs baseline 2.054e+04 (z 9.5) |
+
+
+### I-002: latency rise in nova-compute · root cause **nova-compute** · confidence 0.90
+
+I-002 latency rise in nova-compute. It started at 2017-05-14 21:40:00 in nova-compute with A-0004 (p95_latency_ms 3.165e+04 vs baseline 2.106e+04 (z 10.1)). 4 anomalies until 2017-05-14 21:50:00 across nova-compute. Root-cause candidate: nova-compute, the earliest anomalous component; confidence 0.90 (4 anomalies; 2 link(s) by shared request/instance/block ids). Learned dependency order: nova-api → nova-compute.
+
+| time | anomaly | service | scope | severity | signal |
+|---|---|---|---|---|---|
+| 2017-05-14 21:40:00 | A-0004 | nova-compute | window | high | p95_latency_ms 3.165e+04 vs baseline 2.106e+04 (z 10.1) |
+| 2017-05-14 21:42:42 | A-0005 | nova-compute | session | high | max_latency_ms 5.159e+04 vs baseline 2.054e+04 (z 30.2) |
+| 2017-05-14 21:44:37 | A-0006 | nova-compute | session | medium | max_latency_ms 2.761e+04 vs baseline 2.054e+04 (z 6.9) |
+| 2017-05-14 21:46:48 | A-0007 | nova-compute | session | high | max_latency_ms 3.212e+04 vs baseline 2.054e+04 (z 11.3) |
+
+
+### I-003: error spike in nova-compute · root cause **nova-compute** · confidence 0.50 · needs human review
+
+I-003 error spike in nova-compute. It started at 2017-05-16 16:30:00 in nova-compute with A-0008 (error_rate 0.0375 vs baseline 0 (z 3.8)). 1 anomaly until 2017-05-16 16:40:00 across nova-compute. Root-cause candidate: nova-compute, the earliest anomalous component; confidence 0.50 (1 anomaly). Learned dependency order: nova-api → nova-compute. Needs human review: little supporting evidence.
+
+| time | anomaly | service | scope | severity | signal |
+|---|---|---|---|---|---|
+| 2017-05-16 16:30:00 | A-0008 | nova-compute | window | medium | error_rate 0.0375 vs baseline 0 (z 3.8) |
+
+
+## Predictions and recommended actions (Prediction Agent)
+
+Risk 0–100 = recent anomalies (max 50) + persistence (20) + rising trend towards the alarm level (20) + precursor templates (10) + spread across services (10). High ≥ 70, Medium 40–69, Low < 40. We recommend; a human approves every action.
+
+| id | service | as of | risk | score | top action |
+|---|---|---|---|---|---|
+| P-001 | nova-compute | 2017-05-14 21:10:00 | H | 73.3 | Scale out the service and check its slowest dependency |
+| P-002 | nova-compute | 2017-05-14 21:50:00 | M | 61.7 | Scale out the service and check its slowest dependency |
+| P-003 | nova-compute | 2017-05-16 16:40:00 | L | 23.3 | Check the service's newest error lines and roll back its latest change |
+| P-004 | nova-api | 2017-05-17 12:10:00 | L | 5 | Scale out the service and check its slowest dependency |
+| P-005 | nova-compute | 2017-05-17 12:10:00 | L | 5 | Scale out the service and check its slowest dependency |
+| P-006 | nova-scheduler | 2017-05-17 12:10:00 | L | 0 | No action needed; keep watching the trends |
+
+
+### P-001 · nova-compute · H
+
+nova-compute: High risk (score 73.3) as of 2017-05-14 21:10:00 (just after I-001). Why: recent anomalies +50: 3 in the last 6 windows: A-0001 (medium), A-0002 (high), A-0003 (medium); persistence +3.3: 1 of the last 6 windows anomalous; trend +20: disk_pct rising 35.05/h towards its alarm level 198.9 (now 120, R² 0.57). Time to alarm level: 94–240 min (medium confidence). What next: 1) Scale out the service and check its slowest dependency (confidence 0.50, impact: brings response time back to baseline, recovery: 5-15 min); 2) Free disk space and rotate logs (confidence 0.70, impact: restores writes, recovery: 10-30 min). We recommend; a human approves every action.
+
+### P-002 · nova-compute · M
+
+nova-compute: Medium risk (score 61.7) as of 2017-05-14 21:50:00 (just after I-002). Why: recent anomalies +50: 7 in the last 6 windows: A-0001 (medium), A-0002 (high), A-0003 (medium), A-0004 (high), A-0005 (high), A-0006 (medium), A-0007 (high); persistence +6.7: 2 of the last 6 windows anomalous; trend +5: vcpu_pct rising 1.357/h towards its alarm level 9.324 (now 6.25, R² 0.34, low confidence). Time to alarm level: 80–456 min (low confidence). What next: 1) Scale out the service and check its slowest dependency (confidence 0.50, impact: brings response time back to baseline, recovery: 5-15 min); 2) Scale out the service or move load to less busy hosts (confidence 0.60, impact: brings CPU and response time back to baseline, recovery: 5-15 min). We recommend; a human approves every action.
 
 ## Inputs for Day 2 (correlation and prediction)
 

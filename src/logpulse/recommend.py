@@ -20,11 +20,14 @@ def playbook() -> dict:
 def match(signals: list[str], text: str = "") -> list[str]:
     """Return the playbook patterns whose signals or keywords match, most specific first."""
     low = text.lower()
-    hits = []
-    for name, spec in playbook().items():
-        if name == "default":
-            continue
-        if any(s in signals for s in spec.get("signals", [])) or any(k in low for k in spec.get("keywords", [])):
+    hits: list[str] = []
+    pb = {k: v for k, v in playbook().items() if k != "default"}
+    for s in signals:  # strongest evidence first: the caller orders signals by importance
+        for name, spec in pb.items():
+            if s in spec.get("signals", []) and name not in hits:
+                hits.append(name)
+    for name, spec in pb.items():
+        if name not in hits and any(k in low for k in spec.get("keywords", [])):
             hits.append(name)
     return hits or ["default"]
 

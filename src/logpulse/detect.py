@@ -177,6 +177,8 @@ def write_findings(q, res: dict, a: pd.DataFrame, run: pd.Series, names: list[st
     md += ([f"- {r['anomaly_id']} {r['service']} {str(r['window_start'])[:19]}: {r['reason']}"
             for _, r in normal.iterrows()] or ["_none_"]) + [""]
 
+    md += _incident_sections(q)
+
     keys = q("""SELECT count(DISTINCT request_id) AS request_ids, count(DISTINCT instance_id) AS instance_ids,
                        count(DISTINCT CASE WHEN session_id LIKE 'blk_%' THEN session_id END) AS block_ids
                 FROM events""").iloc[0]
@@ -190,6 +192,36 @@ def write_findings(q, res: dict, a: pd.DataFrame, run: pd.Series, names: list[st
     path = out / "FINDINGS.md"
     path.write_text("\n".join(md), encoding="utf-8")
     return path
+
+
+def _incident_sections(q) -> list[str]:
+    """Milestone 3: incidents (Correlation Agent) and predictions with actions (Prediction Agent)."""
+    md = ["## Incidents (Correlation Agent)", "",
+          "Anomalies close in time are linked when they share a service, a request/instance/block id in their "
+          "evidence, or a dependency learned from shared request ids. Root-cause candidate = earliest anomalous "
+          "component.", ""]
+    incs = q("SELECT * FROM incidents ORDER BY start_ts")
+    if incs.empty:
+        md += ["_No incidents._", ""]
+    for r in incs.itertuples():
+        md += [f"### {r.incident_id}: {r.title} · root cause **{r.root_cause_candidate}** · confidence "
+               f"{r.confidence:.2f}{' · needs human review' if r.needs_review else ''}", "", r.narrative, "",
+               _table(pd.DataFrame([{"time": str(t["ts"])[:19], "anomaly": t["anomaly_id"], "service": t["service"],
+                                     "scope": t["scope"], "severity": t["severity"], "signal": t["signal"]}
+                                    for t in json.loads(r.timeline)])), ""]
+    md += ["## Predictions and recommended actions (Prediction Agent)", "",
+           "Risk 0–100 = recent anomalies (max 50) + persistence (20) + rising trend towards the alarm level (20) "
+           "+ precursor templates (10) + spread across services (10). High ≥ 70, Medium 40–69, Low < 40. "
+           "We recommend; a human approves every action.", ""]
+    preds = q("SELECT * FROM predictions ORDER BY prediction_id")
+    if not preds.empty:
+        md += [_table(pd.DataFrame([{"id": r.prediction_id, "service": r.service, "as of": json.loads(r.drivers)["as_of"][:19],
+                                     "risk": r.risk, "score": r.risk_score,
+                                     "top action": (json.loads(r.actions) or [{}])[0].get("action", "-")}
+                                    for r in preds.itertuples()])), ""]
+        for r in preds[preds["risk"].isin(["H", "M"])].itertuples():
+            md += [f"### {r.prediction_id} · {r.service} · {r.risk}", "", r.explanation, ""]
+    return md
 
 
 def run(input_path: str | Path, out_dir: str | Path = "out", db: str | Path | None = None,

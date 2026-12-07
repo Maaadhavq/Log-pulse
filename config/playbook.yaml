@@ -23,7 +23,7 @@ patterns:
     actions:
       - {action: "Restart or fail over the upstream (root-cause) service", confidence: 0.6, impact: "clears the downstream errors", recovery_time: "2-10 min"}
   latency_increase:
-    signals: [p95_latency_ms, rate_5xx]
+    signals: [p95_latency_ms, max_latency_ms, rate_5xx]
     keywords: [timeout, slow]
     actions:
       - {action: "Scale out the service and check its slowest dependency", confidence: 0.5, impact: "brings response time back to baseline", recovery_time: "5-15 min"}

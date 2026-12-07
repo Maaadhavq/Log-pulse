@@ -18,9 +18,10 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Python | 3.11 (`.venv`); Docker image `python:3.11-slim` |
 | Milestone 1 (Setup & Exploration) | **Done, verified 7 Dec ~14:40 IST.** `python -m logpulse explore data/raw/OpenStack` (12.4 s) writes `out/events.parquet` (207,820 rows), `out/windows.parquet`, `out/PROFILE.md` (files, parse rate 100 %, services, levels, top templates, key events, per-service baselines, early signals with real lines) and 8 charts in `out/charts/`. Also checked on HDFS, BGL and Apache samples |
 | Milestone 2 (Anomaly Detection) | **Done, verified 7 Dec ~16:25 IST.** Log Analysis Agent now also detects per session (OpenStack VM instance / HDFS block): D1 on slowest operation and errors, D2, D3, D5 n-gram event order. Each agent step is traced. `python -m logpulse detect data/raw/OpenStack` writes `out/FINDINGS.md`, `out/anomalies.parquet`, 2 charts. Full OpenStack: 8 anomalies, 7 in the failure-injected period (5 individual slow VM builds, 2 latency windows), 1 recurring error burst |
+| Milestone 3 (Predict & Recommend) | **Done, verified 7 Dec ~16:45 IST.** Correlation Agent: incidents with timeline, root-cause candidate, confidence, dependency order learned from shared request ids (full OpenStack: nova-api → nova-compute, 4,129 requests). Prediction Agent: risk 0–100 → H/M/L per service (end of logs + after each incident), trend time-to-alarm range, playbook actions with confidence/impact/recovery. Advisor answers root cause and what to do from them. Both appear in `out/FINDINGS.md` |
 | Works end-to-end (verified live) | `run` on any file or folder through LangGraph (4 agents + Verifier); Log Analysis: parsing (7 formats + fallback), Drain3, windows, quietest-slice baseline, D1–D4, fusion, S5 spike classifier, evidence, `findings.json`; Advisor rules answers with traps; `check` 13/13 unseen logs; dashboard stub (Kiyo is replacing it). Verified 7 Dec ~14:30 IST |
-| Works but simulated or mocked (say so in the demo) | Correlation and Prediction agents are stubs (they write nothing yet); no LLM (`LLM_PROVIDER=none`), so every sentence is rules text |
-| Next up | Day 2: Correlation + zoom, Prediction + playbook, Advisor on incidents/predictions, evaluation vs labels (§11) |
+| Works but simulated or mocked (say so in the demo) | No LLM (`LLM_PROVIDER=none`), so every sentence is rules text. Zoom handoff not built (Correlation never asks for finer windows). Not yet scored against labels |
+| Next up | Evaluation vs labels (OpenStack instances, HDFS 100k, BGL) + lead time; zoom handoff; LLM adapter once chosen; dashboard PR from lane 2 |
 
 ---
 
@@ -286,6 +287,7 @@ Everyone must be able to explain the whole pipeline in 60 seconds (`ARCHITECTURE
 | 7 Dec 14:30 IST | Full OpenStack (207,820 lines, 3 files) | end-to-end time (laptop) | 10.3–10.7 s (Log Analysis 8.8 s) | `python -m logpulse run data/raw/OpenStack` |
 | 7 Dec 14:35 IST | Full OpenStack | anomalies | 3. Two in the failure-injected file (`openstack_abnormal.log`, 14 May 21:00–21:50): nova-compute p95 VM spawn/build time 29.8 s and 31.7 s vs baseline 21.1 s (z 8.3, 10.1), builds up to 51.6 s; one periodic image-cache error burst (normal file) | same; `anomalies` table, evidence lines 16728–17237 |
 | 7 Dec 16:25 IST | Full OpenStack, 2,069 VM sessions (1,314 in baseline) | session anomalies | 5, all in the failure-injected file, all slow builds: 51.6 s, 42.8 s, 32.1 s, 30.3 s, 27.6 s vs baseline 20.5 s (z 30.2, 21.7, 11.3, 9.5, 6.9). Total anomalies 8; window votes D1 26 · D2 0 · D3 1 · D4 10; session votes D1 5 · D2 0 · D3 2 · D5 3 | `python -m logpulse detect data/raw/OpenStack` → `out/FINDINGS.md` |
+| 7 Dec 16:45 IST | Full OpenStack | incidents · predictions | 3 incidents: I-001 (3 anomalies, conf 0.80) and I-002 (4 anomalies, conf 0.90), both slow VM builds rooted at nova-compute on 14 May; I-003 one recurring error burst (conf 0.50, needs review). Predictions: nova-compute **High 73.3** just after I-001 (top action: scale out and check the slowest dependency), Medium 61.7 after I-002; all services Low at the end of the logs | same; `incidents`, `predictions` tables |
 
 ---
 

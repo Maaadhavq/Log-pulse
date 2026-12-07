@@ -35,6 +35,10 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 - 2026-12-07 · Sessions cut by a file edge are not judged at that edge; sessions spanning a system-wide logging gap are judged on D1 only · their middle or ends are missing from the data, which looked like broken lifecycles · judging every session the same
 - 2026-12-07 · D3 threshold floor 1.0 (about two template counts) · identical baseline sessions gave a threshold of ~0, so any difference fired · no floor
 - 2026-12-07 · Anomaly score = detectors agreeing + min(z, 30) / 10 · a 51.6 s VM build (z 30) ranked below a recurring error burst (z 3.8, 2 detectors) · + min(z, 20) / 20
+- 2026-12-07 · Correlation links anomalies within 2 windows that share a service, an id in their evidence lines, or a learned dependency · evidence-line ids keep links explainable ("these two cite the same request") · linking on every event in the window (too many accidental shared ids)
+- 2026-12-07 · Incident confidence = 0.5 + 0.1 per extra anomaly (max +0.3) + 0.1 shared ids + 0.05 dependency + 0.05 root leads by a window, cap 0.95; < 0.6 needs review · each part can be read out to a mentor · a trained model with no labels to train on
+- 2026-12-07 · Risk = recent anomalies (50) + persistence (20) + trend (20) + precursors (10) + spread (10); predictions as of the end of the logs and just after each incident · the slide asks to score and prioritise with "why"; additive points explain themselves; the after-incident view shows what the system would have said then · a black-box classifier
+- 2026-12-07 · Actions follow the evidence order (strongest anomaly signal first, then the trend that scored) · the playbook's file order put "raise memory limit" first for a latency incident · playbook order
 - 2026-12-07 · Evidence order follows the signal (latency anomaly → the slow requests first) · A-0002's evidence first showed unrelated image-cache WARN lines · fixed WARN-first order
 
 ## Lane 2: dashboard + Docker (Kiyo)

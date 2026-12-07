@@ -39,6 +39,9 @@ NOT_SERVICES = {"e.g", "i.e", "etc", "vs", "error_rate", "warn_rate", "p95_laten
                 "ram_pct", "disk_pct", "vcpu_pct", "n_logs", "latency_ms", "out-of-memory", "read-only", "time-out"}
 
 
+RISK = {"H": "High", "M": "Medium", "L": "Low"}
+
+
 def _num(v, fmt: str = ".4g") -> str:
     return format(v, fmt) if isinstance(v, (int, float)) else str(v)
 
@@ -115,7 +118,8 @@ def _overview(q, svc, question):
         return facts, text, [], False
     parts = []
     for p in preds[:2]:
-        parts.append(f"{p['service']} is at {p['risk']} risk (score {_num(p['risk_score'], '.0f')}).")
+        parts.append(f"{p['service']} is at {RISK.get(p['risk'], p['risk'])} risk (score "
+                     f"{_num(p['risk_score'], '.0f')}, as of {(p.get('drivers') or {}).get('as_of')}).")
     parts += [_describe(a) for a in anoms]
     lines = _evidence(q, anoms[:2])
     facts["evidence"] = lines
@@ -131,7 +135,8 @@ def _what_to_do(q, svc, question):
         p = preds[0]
         acts = p.get("actions") or []
         facts = {"prediction": p}
-        text = (f"For {p['service']} ({p['risk']} risk, score {_num(p['risk_score'], '.0f')}): "
+        text = (f"For {p['service']} ({RISK.get(p['risk'], p['risk'])} risk, score {_num(p['risk_score'], '.0f')}, "
+                f"as of {(p.get('drivers') or {}).get('as_of')}): "
                 + "; ".join(f"{i + 1}) {a['action']} (confidence {_num(a.get('confidence'), '.2f')}, impact: "
                             f"{a.get('impact')}, recovery: {a.get('recovery_time')})" for i, a in enumerate(acts[:3]))
                 + ". I recommend; a human approves and runs any action.")
@@ -197,7 +202,7 @@ def _explain_id(q, svc, question):
         return ({"incident": obj}, f"{ident}: {obj.get('title') or ''} root-cause candidate "
                 f"{obj.get('root_cause_candidate')} (confidence {_num(obj.get('confidence'), '.2f')}).", [ident],
                 bool(obj.get("needs_review")))
-    return ({"prediction": obj}, f"{ident}: {obj['service']} at {obj['risk']} risk (score "
+    return ({"prediction": obj}, f"{ident}: {obj['service']} at {RISK.get(obj['risk'], obj['risk'])} risk (score "
             f"{_num(obj['risk_score'], '.0f')}). {obj.get('explanation') or ''}", [ident], bool(obj.get("needs_review")))
 
 

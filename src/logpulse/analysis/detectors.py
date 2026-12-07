@@ -139,7 +139,8 @@ def _d3(w: pd.DataFrame, mat: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     q = float(np.quantile(bspe, float(cfg["detectors"]["pca_quantile"])))
     med = float(np.median(bspe))
     mad = MAD_K * float(np.median(np.abs(bspe - med)))
-    thr = max(q, med + 6 * mad, 1e-6)
+    # floor: about two template counts off; very regular baselines (identical sessions) otherwise give thr ~ 0
+    thr = max(q, med + 6 * mad, 1.0)
     cols = np.array(mat.columns)
     for i, ix in enumerate(w.index):
         if not active[i]:

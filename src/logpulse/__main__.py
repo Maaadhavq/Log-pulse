@@ -69,6 +69,12 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--db")
     x.add_argument("--window", type=float, help="window size in seconds (default: from the time span)")
 
+    dt = sub.add_parser("detect", help="Milestone 2: anomalies with evidence -> out/FINDINGS.md, charts, parquet")
+    dt.add_argument("path")
+    dt.add_argument("--out", default="out", help="output folder (default out/)")
+    dt.add_argument("--db")
+    dt.add_argument("--window", type=float, help="window size in seconds (default: from the time span)")
+
     for name, text in (("analyze", "re-run Log Analysis detection on the current database"),
                        ("correlate", "re-run the Correlation Agent on the current database"),
                        ("predict", "re-run the Prediction Agent on the current database")):
@@ -109,6 +115,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  profile: {res['profile_md']}")
         print(f"  parquet: {', '.join(res['parquet'])}")
         print(f"  charts:  {', '.join(res['charts'])}")
+        return 0
+
+    if args.cmd == "detect":
+        from . import detect
+
+        if not Path(args.path).exists():
+            print(f"not found: {args.path}", file=sys.stderr)
+            return 2
+        res = detect.run(args.path, out_dir=args.out, db=args.db, window_s=args.window)
+        _print_run(res["run"])
+        print(f"  findings: {res['findings_md']}")
+        print(f"  parquet:  {res['parquet']}")
+        print(f"  charts:   {', '.join(res['charts'])}")
         return 0
 
     if args.cmd in ("analyze", "correlate", "predict"):

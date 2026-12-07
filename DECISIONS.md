@@ -31,6 +31,10 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 - 2026-12-07 · matplotlib 3.11.2 added for Milestone 1 PNG charts (Madhav asked for PNGs) · plotly's PNG export needs kaleido plus a browser; matplotlib loads under Smart App Control · plotly + kaleido
 - 2026-12-07 · `explore` reuses `run` and reads the database, then writes `out/` · one parser and one set of numbers for the profile, the dashboard and the agents · a separate exploration script
 - 2026-12-07 · Early-signal error spikes report how many baseline windows had a similar rate · OpenStack's top 3 spikes are the periodic image-cache burst (7 similar baseline windows), so we say "recurring" instead of presenting them as new · listing z-scores alone
+- 2026-12-07 · Session detection: D1 on the session's slowest operation and error count, plus D2, D3, D5 n-gram (history 10, top-9, start/end tokens), same fusion rule as windows · OpenStack failures are per VM instance; per-session D1 names the 5 slow VMs instead of only "a slow window" · D5 alone deciding (report F1 0.855 on HDFS, but no second opinion)
+- 2026-12-07 · Sessions cut by a file edge are not judged at that edge; sessions spanning a system-wide logging gap are judged on D1 only · their middle or ends are missing from the data, which looked like broken lifecycles · judging every session the same
+- 2026-12-07 · D3 threshold floor 1.0 (about two template counts) · identical baseline sessions gave a threshold of ~0, so any difference fired · no floor
+- 2026-12-07 · Anomaly score = detectors agreeing + min(z, 30) / 10 · a 51.6 s VM build (z 30) ranked below a recurring error burst (z 3.8, 2 detectors) · + min(z, 20) / 20
 - 2026-12-07 · Evidence order follows the signal (latency anomaly → the slow requests first) · A-0002's evidence first showed unrelated image-cache WARN lines · fixed WARN-first order
 
 ## Lane 2: dashboard + Docker (Kiyo)

@@ -17,9 +17,10 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Runtime LLM | not chosen yet: `LLM_PROVIDER=none`, so every text comes from rules. `LLM_PROVIDER=fake` exists for tests only |
 | Python | 3.11 (`.venv`); Docker image `python:3.11-slim` |
 | Milestone 1 (Setup & Exploration) | **Done, verified 7 Dec ~14:40 IST.** `python -m logpulse explore data/raw/OpenStack` (12.4 s) writes `out/events.parquet` (207,820 rows), `out/windows.parquet`, `out/PROFILE.md` (files, parse rate 100 %, services, levels, top templates, key events, per-service baselines, early signals with real lines) and 8 charts in `out/charts/`. Also checked on HDFS, BGL and Apache samples |
+| Milestone 2 (Anomaly Detection) | **Done, verified 7 Dec ~16:25 IST.** Log Analysis Agent now also detects per session (OpenStack VM instance / HDFS block): D1 on slowest operation and errors, D2, D3, D5 n-gram event order. Each agent step is traced. `python -m logpulse detect data/raw/OpenStack` writes `out/FINDINGS.md`, `out/anomalies.parquet`, 2 charts. Full OpenStack: 8 anomalies, 7 in the failure-injected period (5 individual slow VM builds, 2 latency windows), 1 recurring error burst |
 | Works end-to-end (verified live) | `run` on any file or folder through LangGraph (4 agents + Verifier); Log Analysis: parsing (7 formats + fallback), Drain3, windows, quietest-slice baseline, D1–D4, fusion, S5 spike classifier, evidence, `findings.json`; Advisor rules answers with traps; `check` 13/13 unseen logs; dashboard stub (Kiyo is replacing it). Verified 7 Dec ~14:30 IST |
 | Works but simulated or mocked (say so in the demo) | Correlation and Prediction agents are stubs (they write nothing yet); no LLM (`LLM_PROVIDER=none`), so every sentence is rules text |
-| Next up | D5 + session-level detection (instances), then Day 2: Correlation, Prediction (§11) |
+| Next up | Day 2: Correlation + zoom, Prediction + playbook, Advisor on incidents/predictions, evaluation vs labels (§11) |
 
 ---
 
@@ -170,8 +171,8 @@ Log-pulse/
 │   ├── __main__.py    # CLI: ingest | analyze | correlate | predict | run | eval | ask | check
 │   ├── schema.py  store.py  settings.py  context.py  trace.py  llm.py  verifier.py  masking.py
 │   ├── ingest/        formats.py  reader.py  drain.py  fields.py
-│   ├── analysis/      features.py  detectors.py  fusion.py  evidence.py  findings.py
-│   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py  explore.py
+│   ├── analysis/      features.py  detectors.py  sequences.py  fusion.py  evidence.py  findings.py
+│   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py  explore.py  detect.py
 │   └── agents/        graph.py  analysis_agent.py  correlation_agent.py  prediction_agent.py
 │                      advisor_agent.py  tools.py
 ├── app/dashboard.py   # Streamlit, lane 2 (Kiyo)
@@ -184,6 +185,7 @@ These commands must keep working on `main` at all times:
 ```bash
 python -m logpulse run data/sample/OpenStack_2k.log    # full pipeline on the demo sample
 python -m logpulse explore data/raw/OpenStack          # Milestone 1: out/PROFILE.md, Parquet, charts
+python -m logpulse detect data/raw/OpenStack           # Milestone 2: out/FINDINGS.md, anomalies.parquet, charts
 python -m logpulse run <any file or folder>            # must work on unseen data, no code change
 python -m logpulse check --quick                       # unseen + chaos + grounding, LLM off
 python -m logpulse eval                                # metrics vs labels, when labels exist
@@ -283,6 +285,7 @@ Everyone must be able to explain the whole pipeline in 60 seconds (`ARCHITECTURE
 | 7 Dec 14:30 IST | 13 unseen LogHub 2k logs | no crash · parse rate · timestamp rate | 13/13 pass · 1.000 · 1.000 | `python -m logpulse check` |
 | 7 Dec 14:30 IST | Full OpenStack (207,820 lines, 3 files) | end-to-end time (laptop) | 10.3–10.7 s (Log Analysis 8.8 s) | `python -m logpulse run data/raw/OpenStack` |
 | 7 Dec 14:35 IST | Full OpenStack | anomalies | 3. Two in the failure-injected file (`openstack_abnormal.log`, 14 May 21:00–21:50): nova-compute p95 VM spawn/build time 29.8 s and 31.7 s vs baseline 21.1 s (z 8.3, 10.1), builds up to 51.6 s; one periodic image-cache error burst (normal file) | same; `anomalies` table, evidence lines 16728–17237 |
+| 7 Dec 16:25 IST | Full OpenStack, 2,069 VM sessions (1,314 in baseline) | session anomalies | 5, all in the failure-injected file, all slow builds: 51.6 s, 42.8 s, 32.1 s, 30.3 s, 27.6 s vs baseline 20.5 s (z 30.2, 21.7, 11.3, 9.5, 6.9). Total anomalies 8; window votes D1 26 · D2 0 · D3 1 · D4 10; session votes D1 5 · D2 0 · D3 2 · D5 3 | `python -m logpulse detect data/raw/OpenStack` → `out/FINDINGS.md` |
 
 ---
 

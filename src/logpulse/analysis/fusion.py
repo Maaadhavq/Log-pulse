@@ -111,9 +111,10 @@ def _top_templates(rows: pd.DataFrame, idx: list, texts: dict, extra: list[str],
     return [{"template_id": t, "count": counts.get(t, 0), "template": (texts.get(t) or "")[:200]} for t in order[:k]]
 
 
-def fuse_and_store(ctx, det: dict) -> int:
+def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> int:
+    """Write window anomalies (+ session anomalies passed in extra_records); return confirmed count."""
     if det.get("empty"):
-        return 0
+        return _store(ctx, list(extra_records or []))
     cfg = ctx.settings
     thr = float(cfg["detectors"]["z_threshold"])
     zext = float(cfg["detectors"]["z_extreme"])
@@ -151,7 +152,7 @@ def fuse_and_store(ctx, det: dict) -> int:
         records.append({
             "service": svc, "window_start": t0, "window_end": t1, "scope": "window", "session_id": None,
             "detectors": json.dumps(fired), "votes": json.dumps(votes),
-            "score": round(n_det + min(max_z, 20.0) / 20.0, 3), "severity": severity,
+            "score": round(n_det + min(max_z, 30.0) / 10.0, 3), "severity": severity,
             "signals": json.dumps(signals), "is_normal_spike": False, "reason": reason, "needs_review": review,
             "evidence_line_nos": json.dumps(ev),
             "top_templates": json.dumps(_top_templates(rows, idx, texts, new_t[:2] + resid_t[:1])),
@@ -170,9 +171,13 @@ def fuse_and_store(ctx, det: dict) -> int:
             "reason": rows.at[ix, "S5_reason"], "needs_review": False, "evidence_line_nos": json.dumps(ev),
             "top_templates": json.dumps(_top_templates(rows, idx, texts, [])),
         })
+    return _store(ctx, records + list(extra_records or []))
+
+
+def _store(ctx, records: list[dict]) -> int:
     if not records:
         return 0
-    df = pd.DataFrame(records).sort_values(["window_start", "service"]).reset_index(drop=True)
+    df = pd.DataFrame(records).sort_values(["window_start", "service", "scope"]).reset_index(drop=True)
     df["anomaly_id"] = [f"A-{i + 1:04d}" for i in range(len(df))]
     store.insert_df(ctx.con, "anomalies", df)
     ctx.window_info["n_normal_spikes"] = int(df["is_normal_spike"].sum())

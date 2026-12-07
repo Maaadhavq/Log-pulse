@@ -68,7 +68,7 @@ Settings come from the report's component tests (§8 there). Keep them unless a 
 | D3 | PCA reconstruction error (SPE) on log-scaled counts of templates the baseline knows | SPE above the baseline's high quantile | HDFS 100k sessions: P 0.975, R 0.605, F1 0.747 |
 | D4 | IsolationForest on known-template counts + rates (fit on baseline) | predicted outlier; top features reported | HDFS 100k: F1 0.620 |
 | D5 | n-gram next-event model with backoff (h = 10, top-9) and an end-of-session token | an event outside the top-9 predictions, or an early end | DeepLog HDFS split: P 0.917, R 0.800, F1 0.855; ~1 s to train, no PyTorch |
-D3 and D5 run on sessions when a key exists, otherwise on windows.
+When a session key exists (OpenStack instance, HDFS block), the agent also judges each session: D1 on its slowest operation and error count, D2, D3 and D5, with the same fusion rule (`analysis/sequences.py`). Sessions cut by a file edge or a system-wide logging gap are not judged on their order or mix.
 
 **Fusion.** An anomaly needs ≥ 2 votes, or D1 alone with |z| ≥ 6. Severity comes from the number of votes and the strongest signal.
 

@@ -209,8 +209,11 @@ def run(ctx) -> dict:
     rows = []
     for n, p in enumerate(preds, start=1):
         p["prediction_id"] = f"P-{n:03d}"
-        rules = _rules_text(p)
-        exp = llm.explain("prediction_explanation", p, rules, ctx=ctx, agent="prediction")
+    # only the highest High/Medium predictions get LLM wording (preds are sorted by risk); the rest keep rules text
+    hm = [k for k, p in enumerate(preds) if p["risk"] in ("H", "M")][:int(ctx.settings["llm"]["top_predictions"])]
+    exps = llm.explain_many([("prediction_explanation", p, _rules_text(p), k in hm) for k, p in enumerate(preds)],
+                            ctx=ctx, agent="prediction")
+    for p, exp in zip(preds, exps):
         rows.append({**p, "drivers": json.dumps(p["drivers"], default=str), "actions": json.dumps(p["actions"]),
                      "evidence_ids": json.dumps(p["evidence_ids"]), "explanation": exp.text,
                      "explanation_source": exp.source})

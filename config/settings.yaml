@@ -45,10 +45,20 @@ risk:
   high: 70
   medium: 40
 
-llm:
-  max_calls_per_run: 10
+llm:                     # LLM_PROVIDER=anthropic in .env turns it on; none = rules text only
+  model: claude-opus-5-5  # override with LLM_MODEL in .env
+  effort: low            # wording short explanations; the Advisor's tool use gets advisor_effort
+  max_tokens: 4000
+  max_calls_per_run: 10  # findings 1 + top incidents 3 + top predictions 3 + briefing 2 (+ retries)
+  top_incidents: 3       # only the most confident incidents get LLM narratives; the rest keep rules text
+  top_predictions: 3     # only High/Medium predictions, highest first
+  parallel: 3            # calls of one agent run side by side
   timeout_s: 20
   retries: 1
+  advisor_effort: medium
+  advisor_timeout_s: 60
+  advisor_max_turns: 4
+  advisor_max_tool_calls: 6
 
 live:                    # python -m logpulse serve: logs arrive over HTTP
   interval_s: 15         # re-analyse every 15 s when new lines arrived

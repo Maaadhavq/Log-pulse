@@ -89,7 +89,8 @@ def read_df(sql: str, params: list | None = None, path: str | Path | None = None
     p = Path(path) if path else db_path()
     if not p.exists():
         return pd.DataFrame()
-    con = duckdb.connect(str(p), read_only=True)
+    # readers never need files, extensions or settings outside the database (and LLM-written SQL must not get them)
+    con = duckdb.connect(str(p), read_only=True, config={"enable_external_access": False})
     try:
         return con.execute(sql, params or []).df()
     finally:

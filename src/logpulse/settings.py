@@ -30,7 +30,9 @@ DEFAULTS: dict[str, Any] = {
     "evidence": {"min_lines": 3, "max_lines": 10},
     "correlation": {"window_slack": 2, "max_zooms": 3},
     "risk": {"high": 70, "medium": 40},
-    "llm": {"max_calls_per_run": 10, "timeout_s": 20, "retries": 1},
+    "llm": {"max_calls_per_run": 10, "timeout_s": 20, "retries": 1, "model": "claude-opus-5-5", "effort": "low",
+            "max_tokens": 4000, "top_incidents": 3, "top_predictions": 3, "parallel": 3,
+            "advisor_effort": "medium", "advisor_timeout_s": 60, "advisor_max_turns": 4, "advisor_max_tool_calls": 6},
     "ingest": {"chunk_lines": 100_000, "sniff_lines": 200, "max_line_chars": 20_000},
     "live": {"interval_s": 15, "max_lines_per_request": 20_000},
 }

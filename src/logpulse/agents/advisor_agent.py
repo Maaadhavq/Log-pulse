@@ -36,7 +36,11 @@ INTENTS = [
                           r"build time|error rate|errors?)\b", re.I)),
     ("when_start", re.compile(r"\bwhen\b", re.I)),
     ("why", re.compile(r"\bwhy\b", re.I)),
+    ("overview", re.compile(r"\b(what'?s|what is|what was|what went)\s+(wrong|happening|going on|broken|the (problem|"
+                            r"issue))\b|\bwhat happened\b|\b(health|healthy|summary|summari[sz]e|overview|any (issues?|"
+                            r"problems?|anomal\w*)|is (everything|it|the system) (ok|okay|fine|healthy))\b", re.I)),
 ]
+CITE_RE = re.compile(r"\b[AIP]-\d{3,4}\b")
 NOT_SERVICES = {"e.g", "i.e", "etc", "vs", "error_rate", "warn_rate", "p95_latency_ms", "p50_latency_ms", "rate_5xx",
                 "ram_pct", "disk_pct", "vcpu_pct", "n_logs", "latency_ms", "out-of-memory", "read-only", "time-out"}
 
@@ -291,7 +295,7 @@ def _explain_id(q, svc, question):
 
 
 HANDLERS = {"explain_id": _explain_id, "what_to_do": _what_to_do, "root_cause": _root_cause, "metric": _metric,
-            "when_start": _when_start, "why": _overview, "overview": _overview}
+            "when_start": _when_start, "why": _overview, "overview": _overview, "open": _overview}
 
 
 def _reply(intent, text, citations, needs, source="rules", facts=None) -> dict:
@@ -317,10 +321,16 @@ def answer_with(q, question: str, ctx=None) -> dict:
     outside = _date_outside(question, t0, t1)
     if outside:
         return _reply("out_of_range", f"{outside} is outside the data, which runs from {t0} to {t1}.", [], True)
-    intent = next((name for name, rx in INTENTS if rx.search(question)), "overview")
+    intent = next((name for name, rx in INTENTS if rx.search(question)), "open")
     facts, text, citations, needs = HANDLERS[intent](q, svc, question)
     if needs and "needs human review" not in text.lower():
         text += " Needs human review."
+    if intent == "open" and ctx is None and llm.provider() == "anthropic":
+        # a question no rule handles: Claude looks it up with read-only tools; the Verifier checks every value
+        res = llm.tool_answer(question, text, tools.LLM_TOOLS, lambda name, args: tools.run_llm_tool(q, name, args))
+        if res:
+            return _reply("open", res["text"], list(dict.fromkeys(CITE_RE.findall(res["text"]))),
+                          "needs human review" in res["text"].lower(), "llm", {"tool_calls": res["tools"]})
     exp = llm.explain("advisor_answer", {"question": question, **facts}, text, ctx=ctx, agent="advisor")
     return _reply(intent, exp.text, citations, needs, exp.source, facts)
 

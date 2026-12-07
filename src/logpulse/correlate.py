@@ -130,6 +130,7 @@ def run(ctx) -> dict:
     zoom_budget = int(ctx.settings["correlation"]["max_zooms"]) - len(zoomed)
     zoom_requests: list[dict] = []
     records = []
+    wording: list[tuple[dict, str]] = []  # (facts, rules text) per incident, worded after the loop
     for n, idx in enumerate(sorted(groups.values(), key=lambda g: rows[g[0]]["window_start"]), start=1):
         members = [rows[i] for i in idx]
         services = list(dict.fromkeys(m["service"] for m in members))
@@ -178,9 +179,14 @@ def run(ctx) -> dict:
             dep_note = f" Learned dependency order: {', '.join(ups)}."
         zoom_note = ""
         if onsets:
-            z = zoom["services"][root]
-            zoom_note = (f" Zoom ({zoom['fine_window_s']:g} s windows): {root}'s first abnormal line at {z['onset']} "
-                         f"({z['file']}:{z['line']}, {z['why']}).")
+            z = zoom["services"].get(root) or {}
+            if z.get("onset"):
+                zoom_note = (f" Zoom ({zoom['fine_window_s']:g} s windows): {root}'s first abnormal line at "
+                             f"{z['onset']} ({z['file']}:{z['line']}, {z['why']}).")
+            else:  # the zoom found a first abnormal line for another service, not for the root candidate
+                zoom_note = (f" Zoom ({zoom['fine_window_s']:g} s windows): no abnormal line for {root} at the finer "
+                             f"resolution; first abnormal lines: "
+                             + ", ".join(f"{s} at {t}" for s, t in sorted(onsets.items(), key=lambda kv: kv[1])) + ".")
         rules = (f"I-{n:03d} {title}. It started at {first_start} in {root} with {first['anomaly_id']} "
                  f"({_sig_text(first)}). {len(members)} anomal{'y' if len(members) == 1 else 'ies'} until {end} "
                  f"across {', '.join(services)}. Root-cause candidate: {root}, the earliest anomalous component; "
@@ -188,12 +194,18 @@ def run(ctx) -> dict:
         review = conf < 0.6
         if review:
             rules += " Needs human review: little supporting evidence."
-        exp = llm.explain("incident_narrative", facts, rules, ctx=ctx, agent="correlation")
+        wording.append((facts, rules))
         records.append({"incident_id": f"I-{n:03d}", "start_ts": first_start, "end_ts": end,
                         "services": json.dumps(services), "anomaly_ids": json.dumps([m["anomaly_id"] for m in members]),
                         "root_cause_candidate": root, "confidence": conf, "timeline": json.dumps(timeline, default=str),
-                        "title": title, "narrative": exp.text, "narrative_source": exp.source, "needs_review": review,
+                        "title": title, "narrative": rules, "narrative_source": "rules", "needs_review": review,
                         "context": json.dumps(context, default=str)})
+    # only the most confident incidents get LLM narratives, worded side by side; the rest keep the rules text
+    top = sorted(range(len(records)), key=lambda k: -records[k]["confidence"])[:int(ctx.settings["llm"]["top_incidents"])]
+    exps = llm.explain_many([("incident_narrative", f, r, k in top) for k, (f, r) in enumerate(wording)],
+                            ctx=ctx, agent="correlation")
+    for rec, exp in zip(records, exps):
+        rec["narrative"], rec["narrative_source"] = exp.text, exp.source
     store.insert_df(ctx.con, "incidents", pd.DataFrame(records))
     return {"n_incidents": len(records), "zoom_requests": zoom_requests,
             "zoomed_incidents": len(zoomed),

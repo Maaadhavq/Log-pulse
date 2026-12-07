@@ -186,7 +186,7 @@ def charts(q, w: pd.DataFrame, run: pd.Series, out: Path) -> list[str]:
     plt.close(fig)
     made.append("levels.png")
 
-    tp = q("SELECT template_id, max_level, template, n FROM templates ORDER BY n DESC LIMIT 15")
+    tp = q("SELECT template_id, max_level, template, n FROM templates ORDER BY n DESC, template_id LIMIT 15")
     fig, ax = plt.subplots(figsize=(11, 6))
     labels = [f"{r.template_id} [{r.max_level}] {str(r.template)[:60]}" for r in tp.itertuples()][::-1]
     ax.barh(labels, tp["n"][::-1], color="tab:purple")
@@ -238,7 +238,7 @@ def write_profile(q, res: dict, w: pd.DataFrame, run: pd.Series, chart_names: li
               FROM events GROUP BY 1 ORDER BY 2 DESC""")
     md += ["## Levels", "", _table(lv)]
 
-    top = q("SELECT template_id, n AS lines, max_level, template FROM templates ORDER BY n DESC LIMIT 15")
+    top = q("SELECT template_id, n AS lines, max_level, template FROM templates ORDER BY n DESC, template_id LIMIT 15")
     md += [f"## Top 15 templates (of {p['n_templates']:,}; Drain3, masking on, sim_th 0.7, depth 5)", "",
            _table(top)]
     def by_level(levels: tuple, label: str, k: int):

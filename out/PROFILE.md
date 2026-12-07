@@ -1,6 +1,6 @@
 # Dataset profile: `data\raw\OpenStack`
 
-Generated from run `20261207T090648Z-dd9e` by `python -m logpulse explore`. Every number below comes from code.
+Generated from run `20261207T092554Z-28e4` by `python -m logpulse explore`. Every number below comes from code.
 
 ## Files and parsing
 
@@ -39,14 +39,14 @@ Generated from run `20261207T090648Z-dd9e` by `python -m logpulse explore`. Ever
 |---|---|---|---|
 | T1 | 70,072 | INFO | <IP> "GET <*> HTTP/<NUM>" status: <NUM> len: <NUM> time: <NUM> |
 | T14 | 20,403 | INFO | <IP>,<IP> "GET <PATH> HTTP/<NUM>" status: <NUM> len: <NUM> time: <NUM> |
-| T7 | 12,043 | INFO | image <UUID> at (<PATH>): in use: on this node <NUM> local, <NUM> on other nodes sharing this instance storage |
 | T6 | 12,043 | INFO | image <UUID> at (<PATH>): checking |
+| T7 | 12,043 | INFO | image <UUID> at (<PATH>): in use: on this node <NUM> local, <NUM> on other nodes sharing this instance storage |
 | T8 | 12,035 | INFO | Active base files: <PATH> |
 | T3 | 10,331 | INFO | [instance: <UUID>] VM <*> (Lifecycle Event) |
 | T10 | 6,194 | INFO | <IP> "POST <PATH> HTTP/<NUM>" status: <NUM> len: <NUM> time: <NUM> |
-| T28 | 4,130 | INFO | [instance: <UUID>] <*> limit not specified, defaulting to unlimited |
 | T11 | 4,130 | INFO | [instance: <UUID>] Instance <*> successfully. |
 | T12 | 4,130 | INFO | [instance: <UUID>] Took <NUM> seconds to <*> the instance on the hypervisor. |
+| T28 | 4,130 | INFO | [instance: <UUID>] <*> limit not specified, defaulting to unlimited |
 | T5 | 4,053 | INFO | [instance: <UUID>] During sync_power_state the instance has a pending task <*> Skip. |
 | T21 | 3,059 | WARN | Unknown base file: <PATH> |
 | T22 | 3,059 | INFO | Removable base files: <PATH> |

@@ -9,6 +9,8 @@ import json
 import re
 from datetime import date
 
+import pandas as pd
+
 from .. import llm, store
 from ..settings import artifacts_dir
 from ..trace import utcnow
@@ -27,17 +29,21 @@ STOPWORDS = {"it", "this", "that", "everything", "something", "anything", "the",
 DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 ID_RE = re.compile(r"\b([AIP])-(\d{3,4})\b")
 INTENTS = [
+    ("help", re.compile(r"^\s*(hi|hello|hey|help|thanks|thank you|what can you (do|answer)|how do (i|you) use)\b", re.I)),
     ("explain_id", ID_RE),
     ("what_to_do", re.compile(r"\b(what (should|do|can|must) (i|we) do|recommend|next step|next best|how (do|can|to) "
                               r"(i |we )?(fix|resolve|recover)|what action|remediat)", re.I)),
     ("root_cause", re.compile(r"\b(root cause|which service (failed|broke|started|caused)|caused|origin|first broke)\b",
                               re.I)),
+    ("what_changed", re.compile(r"\b(what|which)\b.{0,20}\b(changed|different|preceded|led up|came before)\b|"
+                                r"\bbefore the (spike|incident|failure|anomaly|outage|problem)\b", re.I)),
     ("metric", re.compile(r"\b(cpu|vcpu|processor|memory|ram|mem|disk|storage|latency|slow|slowness|response time|"
                           r"build time|error rate|errors?)\b", re.I)),
     ("when_start", re.compile(r"\bwhen\b", re.I)),
     ("why", re.compile(r"\bwhy\b", re.I)),
-    ("overview", re.compile(r"\b(what'?s|what is|what was|what went)\s+(wrong|happening|going on|broken|the (problem|"
-                            r"issue))\b|\bwhat happened\b|\b(health|healthy|summary|summari[sz]e|overview|any (issues?|"
+    ("overview", re.compile(r"\b(what'?s|what is|what was|what went)\s+(wrong|happening|going on|broken|up|the (problem|"
+                            r"issue))\b|\bwhat'?s (up )?with\b|\bwhat is (up )?with\b|\bhow (are|is) (the |my |your )?"
+                            r"(logs?|system|services?)\b|\bwhat happened\b|\b(health|healthy|summary|summari[sz]e|overview|any (issues?|"
                             r"problems?|anomal\w*)|is (everything|it|the system) (ok|okay|fine|healthy))\b", re.I)),
 ]
 CITE_RE = re.compile(r"\b[AIP]-\d{3,4}\b")
@@ -264,6 +270,75 @@ def _metric(q, svc, question):
     return {"metric": col, "per_service": rows, "anomalies": anoms[:3]}, " ".join(parts), cites, False
 
 
+def _what_changed(q, svc, question):
+    """'What changed before the spike?': the message types whose share rose in the windows just before the strongest
+    anomaly, compared with the normal period of the same service, plus what the spike itself showed."""
+    def strength(x: dict) -> float:
+        return max([abs(sg.get("z") or 0) for sg in (x.get("signals") or []) if isinstance(sg, dict)] or [0.0])
+
+    anoms = tools.top_anomalies(q, svc, 50)
+    if not anoms:
+        scope = f" in {svc}" if svc else ""
+        return {"anomalies": []}, f"No anomaly was confirmed{scope}, so there is no spike to look before.", [], False
+    a = None
+    if re.search(r"\bincident\b", question, re.I):
+        inc = next((i for i in tools.incidents(q, 20) if not svc or svc in (i.get("services") or [])), None)
+        first_id = ((inc or {}).get("timeline") or [{}])[0].get("anomaly_id")
+        a = next((x for x in anoms if x["anomaly_id"] == first_id), None)
+    if a is None:  # the sharpest spike: the window anomaly with the strongest signal
+        windows_only = [x for x in anoms if x.get("scope") == "window"] or anoms
+        a = max(windows_only, key=lambda x: (strength(x), x.get("score") or 0))
+    run = tools.latest_run(q) or {}
+    wsec = float(run.get("window_s") or 600)
+    t_spike = pd.Timestamp(a["window_start"])
+    pre0 = t_spike - pd.Timedelta(seconds=3 * wsec)
+    b0, b1 = run.get("baseline_start"), run.get("baseline_end")
+    sql = "SELECT template_id, count(*) AS n FROM events WHERE service = ? AND ts >= ? AND ts < ? GROUP BY 1"
+    pre = q(sql, [a["service"], pre0, t_spike])
+    base = q(sql, [a["service"], b0, b1]) if b0 and b1 else pd.DataFrame(columns=["template_id", "n"])
+    texts = q("SELECT template_id, template FROM templates")
+    texts = dict(zip(texts["template_id"], texts["template"])) if not texts.empty else {}
+    rows = []
+    if not pre.empty:
+        m = pre.merge(base, on="template_id", how="left", suffixes=("_pre", "_base")).fillna(0)
+        m["pre_pct"] = 100 * m["n_pre"] / max(1, m["n_pre"].sum())
+        m["base_pct"] = 100 * m["n_base"] / max(1, m["n_base"].sum())
+        m = m[(m["n_pre"] >= 3) & (m["pre_pct"] >= 2 * m["base_pct"] + 0.5)]
+        rows = m.assign(gain=m["pre_pct"] - m["base_pct"]).sort_values("gain", ascending=False).head(3).to_dict("records")
+    facts = {"anomaly": a, "window_s": wsec, "before_from": str(pre0), "before_to": str(t_spike), "rising": rows}
+    minutes = int(3 * wsec // 60)
+    if rows:
+        parts = [f"{r['template_id']} \"{(texts.get(r['template_id']) or '')[:70]}\" rose from {r['base_pct']:.1f}% of "
+                 f"{a['service']}'s lines in the normal period to {r['pre_pct']:.1f}% ({int(r['n_pre'])} lines)" for r in rows]
+        ex = q("SELECT source_file, line_no, message FROM events WHERE service = ? AND template_id = ? AND ts >= ? "
+               "AND ts < ? ORDER BY ts LIMIT 1", [a["service"], rows[0]["template_id"], pre0, t_spike])
+        lines = [{"file": r.source_file, "line": int(r.line_no), "text": r.message} for r in ex.itertuples()]
+        facts["evidence"] = lines
+        text = (f"In the {minutes} min before {a['anomaly_id']} ({a['service']}, {a['window_start']}): " + "; ".join(parts)
+                + f". At the spike itself: {_signal_text(a)}.")
+        if lines:
+            text += f" Evidence: {lines[0]['file']}:{lines[0]['line']} {_clip(lines[0]['text'])}"
+    else:
+        lines = _evidence(q, [a])
+        facts["evidence"] = lines
+        text = (f"Nothing in the message mix of {a['service']} changed in the {minutes} min before {a['anomaly_id']} "
+                f"({a['window_start']}): the same message types at their usual share. The change came with the spike "
+                f"itself: {_signal_text(a)}.")
+        if lines:
+            text += f" Evidence: {lines[0]['file']}:{lines[0]['line']} {_clip(lines[0]['text'])}"
+    return facts, text, [a["anomaly_id"]], bool(a.get("needs_review"))
+
+
+def _help(q, svc, question):
+    preds = tools.predictions(q, 1)
+    top = preds[0]["service"] if preds else (tools.services(q) or ["a service"])[0]
+    text = (f"I answer from this run's analysed logs and cite the anomaly, incident and prediction IDs and log lines "
+            f"behind every answer. Try: \"What's wrong?\", \"Why is {top} at risk?\", \"What should I do?\", "
+            f"\"What is the root cause?\", \"What changed before the spike?\", \"When did it start?\", "
+            f"\"Why is CPU high?\" or \"Explain A-0001\". I recommend; I never execute anything.")
+    return {"top_service": top}, text, [], False
+
+
 def _when_start(q, svc, question):
     early = tools.earliest_anomalies(q, svc, 1)
     if not early:
@@ -287,14 +362,17 @@ def _explain_id(q, svc, question):
                                                             for l in lines) if lines else "")
         return {"anomaly": obj, "evidence": lines}, text, [ident], bool(obj.get("needs_review"))
     if kind == "I":
-        return ({"incident": obj}, f"{ident}: {obj.get('title') or ''} root-cause candidate "
-                f"{obj.get('root_cause_candidate')} (confidence {_num(obj.get('confidence'), '.2f')}).", [ident],
-                bool(obj.get("needs_review")))
+        text = obj.get("narrative") or (f"{ident}: {obj.get('title') or ''} root-cause candidate "
+                                        f"{obj.get('root_cause_candidate')} (confidence {_num(obj.get('confidence'), '.2f')}).")
+        tl = obj.get("timeline") or []
+        cites = [ident] + [e["anomaly_id"] for e in tl[:3] if e.get("anomaly_id")]
+        return {"incident": obj}, text, cites, bool(obj.get("needs_review"))
     return ({"prediction": obj}, f"{ident}: {obj['service']} at {RISK.get(obj['risk'], obj['risk'])} risk (score "
             f"{_num(obj['risk_score'], '.0f')}). {obj.get('explanation') or ''}", [ident], bool(obj.get("needs_review")))
 
 
 HANDLERS = {"explain_id": _explain_id, "what_to_do": _what_to_do, "root_cause": _root_cause, "metric": _metric,
+            "what_changed": _what_changed, "help": _help,
             "when_start": _when_start, "why": _overview, "overview": _overview, "open": _overview}
 
 

@@ -129,8 +129,9 @@ def grounding() -> dict:
 def run(quick: bool = False) -> dict:
     rows = unseen(limit=4 if quick else None)
     ch, gr = chaos(), grounding()
-    passed = [r for r in rows if not r["crash"] and r["parse_rate"] >= 0.9]
+    passed = [r for r in rows if r["status"] == "ok" and r["parse_rate"] >= 0.9]  # a partial run is a failure
     return {"unseen": rows, "chaos": ch, "grounding": gr,
             "summary": {"unseen_total": len(rows), "unseen_passed": len(passed),
                         "crashes": sum(1 for r in rows if r["crash"]) + int(ch["crash"]),
+                        "partial_runs": sum(1 for r in rows if r["status"] == "partial"),
                         "chaos_ok": ch["ok"], "grounding_ok": gr["ok"]}}

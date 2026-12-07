@@ -52,6 +52,17 @@ def infer_level(text: str) -> str:
     return "INFO"
 
 
+def level_of(raw, text: str) -> tuple[str, bool]:
+    """(level, guessed). The program's own level when it wrote one we recognise; otherwise a guess from words.
+    Guessed levels are kept for display but never vote in detection (DECISIONS.md)."""
+    lv = norm_level(str(raw)) if raw is not None else None
+    return (lv, False) if lv else (infer_level(text), True)
+
+
+# Apache / nginx error-log style: "[error]", "[notice]" (a standard format, so these are real levels)
+BRACKET_LEVEL_RE = re.compile(r"\[(emerg|alert|crit|critical|error|warn|warning|notice|info|debug)\]", re.I)
+
+
 def _frac(f: str | None) -> int:
     return int((f or "0")[:6].ljust(6, "0"))
 
@@ -199,7 +210,8 @@ def _openstack(line: str, stem: str) -> dict | None:
     except ValueError:
         return None
     content = d["content"] or ""
-    return {"ts": ts, "level": norm_level(d["level"]) or infer_level(content),
+    level, guessed = level_of(d["level"], content)
+    return {"ts": ts, "level": level, "level_inferred": guessed,
             "service": d["logrecord"].split(".log")[0], "host": None, "component": d["component"],
             "content": content or d["component"]}
 
@@ -213,7 +225,8 @@ def _hdfs(line: str, stem: str) -> dict | None:
         ts = datetime.strptime(d["date"] + d["time"], "%y%m%d%H%M%S")
     except ValueError:
         return None
-    return {"ts": ts, "level": norm_level(d["level"]) or infer_level(d["content"]),
+    level, guessed = level_of(d["level"], d["content"])
+    return {"ts": ts, "level": level, "level_inferred": guessed,
             "service": d["component"].split("$")[0], "host": None, "component": d["component"],
             "content": d["content"]}
 
@@ -227,7 +240,8 @@ def _bgl(line: str, stem: str) -> dict | None:
         ts = datetime.strptime(d["time"], "%Y-%m-%d-%H.%M.%S.%f")
     except ValueError:
         return None
-    return {"ts": ts, "level": norm_level(d["level"]) or infer_level(d["content"]),
+    level, guessed = level_of(d["level"], d["content"])
+    return {"ts": ts, "level": level, "level_inferred": guessed,
             "service": d["component"], "host": d["node"], "component": f"{d['type']} {d['component']}",
             "content": d["content"]}
 
@@ -241,8 +255,10 @@ def _syslog(line: str, stem: str) -> dict | None:
         ts = datetime(NO_YEAR, MONTHS[d["mon"]], int(d["d"]), *map(int, d["time"].split(":")))
     except ValueError:
         return None
-    return {"ts": ts, "level": infer_level(d["content"]), "service": d["component"].split("(")[0],
-            "host": d["host"], "component": d["component"], "content": d["content"]}
+    # syslog lines carry no level: it is always a guess from words
+    return {"ts": ts, "level": infer_level(d["content"]), "level_inferred": True,
+            "service": d["component"].split("(")[0], "host": d["host"], "component": d["component"],
+            "content": d["content"]}
 
 
 JSON_KEYS = {
@@ -289,8 +305,8 @@ def _jsonl(line: str, stem: str) -> dict | None:
     content = _pick(obj, JSON_KEYS["content"])
     raw_level = _pick(obj, JSON_KEYS["level"])
     content = str(content) if content is not None else s
-    return {"ts": parse_any_ts(_pick(obj, JSON_KEYS["ts"])),
-            "level": norm_level(str(raw_level)) if raw_level is not None else infer_level(content),
+    level, guessed = level_of(raw_level, content)
+    return {"ts": parse_any_ts(_pick(obj, JSON_KEYS["ts"])), "level": level, "level_inferred": guessed,
             "service": str(_pick(obj, JSON_KEYS["service"]) or stem), "host": _pick(obj, JSON_KEYS["host"]),
             "component": None, "content": content}
 
@@ -299,11 +315,11 @@ def generic(line: str, stem: str) -> dict:
     """Fallback that never fails: timestamp regex set + level regex + the rest as the message."""
     ts, end = find_timestamp(line)
     rest = line[end:] if end else line
-    m = LEVEL_TOKEN_RE.search(rest[:150])
-    level = norm_level(m.group(1)) if m else None
+    m = BRACKET_LEVEL_RE.search(rest[:150]) or LEVEL_TOKEN_RE.search(rest[:150])
+    level, guessed = level_of(m.group(1) if m else None, line)
     content = rest[m.end():] if m else rest
     content = content.lstrip(" :-]|\t") or line
-    return {"ts": ts, "level": level or infer_level(line), "service": stem, "host": None,
+    return {"ts": ts, "level": level, "level_inferred": guessed, "service": stem, "host": None,
             "component": None, "content": content}
 
 
@@ -353,7 +369,8 @@ def csv_format(header_line: str) -> Format | None:
         ts_text = row[ts_col] if date_col is None else f"{row[date_col]} {row[ts_col]}"
         content = row[msg_col]
         raw_level = row[lvl_col] if lvl_col is not None and lvl_col < len(row) else None
-        return {"ts": parse_any_ts(ts_text), "level": norm_level(raw_level) or infer_level(content),
+        level, guessed = level_of(raw_level, content)
+        return {"ts": parse_any_ts(ts_text), "level": level, "level_inferred": guessed,
                 "service": (row[svc_col] if svc_col is not None and svc_col < len(row) and row[svc_col] else stem),
                 "host": None, "component": None, "content": content}
 

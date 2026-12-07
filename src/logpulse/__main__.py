@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
 
         res = checks.run(quick=args.quick)
         for row in res["unseen"]:
-            mark = "PASS" if (not row["crash"] and row["parse_rate"] >= 0.9) else "FAIL"
+            mark = "PASS" if (row["status"] == "ok" and row["parse_rate"] >= 0.9) else "FAIL"
             print(f"{mark} {row['input']:24s} status={row['status']:8s} parse={row['parse_rate']:.3f} "
                   f"ts={row.get('ts_rate', 0):.3f} events={row.get('events')} anomalies={row.get('anomalies')} "
                   f"{row['seconds']}s {'; '.join(row.get('errors') or [])[:200]}")
@@ -174,7 +174,8 @@ def main(argv: list[str] | None = None) -> int:
               f"{gr.get('fake_number_in_output')}")
         print(json.dumps(res["summary"]))
         s = res["summary"]
-        return 0 if s["crashes"] == 0 and s["chaos_ok"] and s["grounding_ok"] else 1
+        ok = s["crashes"] == 0 and s["partial_runs"] == 0 and s["unseen_passed"] == s["unseen_total"]
+        return 0 if ok and s["chaos_ok"] and s["grounding_ok"] else 1
     return 2
 
 

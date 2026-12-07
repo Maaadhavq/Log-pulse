@@ -43,6 +43,10 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 - 2026-12-07 · Anomalies say "needs human review" when the normal period is under 60 minutes or 20 windows with logs · found while scoring Thunderbird (unseen): 3 false alarms from a 5-minute baseline. No detection threshold changed, but Thunderbird is no longer fully "unseen" for this rule · leaving them as confident anomalies
 - 2026-12-07 · Year-less timestamps (syslog) borrow a full date found elsewhere in the line · Thunderbird lines carry "2005.11.09" and showed year 2000 · always using the placeholder year
 - 2026-12-07 · Not removing OpenStack's one false positive (d7d68893, z 6.9) · it would mean raising the D1-alone threshold after seeing the labels: tuning on reported data (CLAUDE.md §8 rule 5) · raising z_extreme to 7+
+- 2026-12-07 · Levels guessed from words are stored (`events.level_inferred`) but never vote (D1/D4 error rate, D2 "severe") · a word like "unable" made sendmail chatter an error spike (Thunderbird 3 false alarms → 1; unseen total 61 → 35) · narrowing the keyword list (that would be tuning to one file's words)
+- 2026-12-07 · Apache/nginx `[error]`-style levels are read as real levels · without it the guessed-level rule would wrongly silence Apache's real levels. Prompted by knowing Apache's format, so noted here · leaving them guessed
+- 2026-12-07 · Strong D2: a never-seen message type the program marked FATAL is an anomaly on its own (like D1 |z| ≥ 6) · lone severe lines in sparse windows never voted (BGL window recall 0.09 → 0.79, F1 0.14 → 0.73; anomaly precision 0.58) · a Poisson test on error counts (BGL's normal periods also have FATAL lines, so counts alone can't separate them)
+- 2026-12-07 · `check` fails a run that finishes "partial" (a node error), not only a crash · it printed PASS for 9 runs whose detection had crashed · counting only crashes
 - 2026-12-07 · Evidence order follows the signal (latency anomaly → the slow requests first) · A-0002's evidence first showed unrelated image-cache WARN lines · fixed WARN-first order
 
 ## Lane 2: dashboard + Docker (Kiyo)

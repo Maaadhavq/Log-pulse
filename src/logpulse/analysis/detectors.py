@@ -37,13 +37,16 @@ def _d1(w: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         if base.empty:
             continue
         for metric, (direction, floor, needs_lines) in D1_METRICS.items():
-            vals = part[metric]
-            bvals = base[metric]
+            # the error rate that votes counts only levels the program wrote (guessed levels never vote)
+            col = "error_rate_explicit" if metric == "error_rate" and "error_rate_explicit" in part else metric
+            n_err = "n_error_explicit" if "n_error_explicit" in part else "n_error"
+            vals = part[col]
+            bvals = base[col]
             if needs_lines:
                 bvals = bvals.where(base["n_logs"] >= min_logs)
                 vals = vals.where(part["n_logs"] >= min_logs)
                 if metric == "error_rate":
-                    vals = vals.where(part["n_error"] >= MIN_ERRORS_FOR_RATE)
+                    vals = vals.where(part[n_err] >= MIN_ERRORS_FOR_RATE)
             if metric == "p95_latency_ms":  # a p95 from a handful of requests is noise
                 bvals = bvals.where(base["n_latency"] >= min_logs)
                 vals = vals.where(part["n_latency"] >= min_logs)
@@ -96,19 +99,25 @@ def _d2(w: pd.DataFrame, mat: pd.DataFrame, base_counts: pd.Series, levels: dict
     n_new, n_rare = new_p.sum(axis=1), rare_p.sum(axis=1)
     score = new_p @ weight + 0.5 * (rare_p @ weight)
     fired = (new_p & severe).any(axis=1) | (n_new >= 3)
+    # strong: a message type the program itself marked FATAL that never occurred in the normal period.
+    # Strong evidence on its own, like D1 with |z| >= 6 (works in sparse windows where rates can't be computed)
+    fatal = np.array([levels.get(c) == "FATAL" for c in cols])
+    strong = (new_p & fatal).any(axis=1)
     reason = [""] * len(w)
     new_lists: list[list] = [[] for _ in range(len(w))]
     for i in np.flatnonzero(n_new > 0):
         new = cols[new_p[i]].tolist()
         sev = [c for c in new if levels.get(c) in ("WARN", "ERROR", "FATAL")]
+        sev.sort(key=lambda c: levels.get(c) != "FATAL")
         new_lists[i] = new
-        parts = [f"{len(new)} new template(s): " + ", ".join(
+        parts = [("a FATAL message type never seen in the normal period; " if strong[i] else "")
+                 + f"{len(new)} new template(s): " + ", ".join(
             f"{c} [{levels.get(c, '?')}] '{(texts.get(c) or '')[:60]}'" for c in (sev + new)[:3])]
         if n_rare[i]:
             parts.append(f"{int(n_rare[i])} rare template(s)")
         reason[i] = "; ".join(parts)
-    return pd.DataFrame({"D2_fired": fired, "D2_score": np.round(score, 2), "D2_reason": reason,
-                         "new_templates": new_lists}, index=w.index)
+    return pd.DataFrame({"D2_fired": fired, "D2_strong": strong, "D2_score": np.round(score, 2),
+                         "D2_reason": reason, "new_templates": new_lists}, index=w.index)
 
 
 def _standardise(x: np.ndarray, base: np.ndarray) -> np.ndarray:
@@ -164,7 +173,9 @@ def _d4(w: pd.DataFrame, mat: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     if base_mask.sum() < MIN_BASE_ROWS:
         out["D4_reason"] = f"abstained: only {int(base_mask.sum())} baseline windows"
         return out
-    rates = w[["error_rate", "warn_rate"]].fillna(0.0).to_numpy(dtype=float)
+    rate_cols = (["error_rate_explicit", "warn_rate_explicit"] if "error_rate_explicit" in w
+                 else ["error_rate", "warn_rate"])  # guessed levels never vote
+    rates = w[rate_cols].fillna(0.0).to_numpy(dtype=float)
     vol = np.log1p(w["n_logs"].to_numpy(dtype=float))[:, None]
     x = np.hstack([np.log1p(mat.to_numpy(dtype=float)), rates, vol])
     names = list(mat.columns) + ["error_rate", "warn_rate", "log_volume"]
@@ -184,15 +195,27 @@ def _d4(w: pd.DataFrame, mat: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return out
 
 
+def explicit_levels(ctx) -> tuple[dict, dict]:
+    """(template -> highest level the program itself wrote, template -> text). A template seen only with guessed
+    levels counts as INFO here, so a word like 'unable' can never make a message type 'severe'."""
+    df = ctx.q("""
+        SELECT t.template_id, any_value(t.template) AS template,
+               max(CASE e.level WHEN 'FATAL' THEN 4 WHEN 'ERROR' THEN 3 WHEN 'WARN' THEN 2 WHEN 'DEBUG' THEN 0
+                   ELSE 1 END) FILTER (WHERE NOT coalesce(e.level_inferred, false)) AS r
+        FROM templates t LEFT JOIN events e ON e.template_id = t.template_id GROUP BY 1""")
+    rank = {4: "FATAL", 3: "ERROR", 2: "WARN", 1: "INFO", 0: "DEBUG"}
+    levels = {t: "INFO" if pd.isna(r) else rank.get(int(r), "INFO")  # NA = only guessed levels
+              for t, r in zip(df["template_id"], df["r"])}
+    return levels, dict(zip(df["template_id"], df["template"]))
+
+
 def run_all(ctx, feats: dict) -> dict:
     if feats.get("empty"):
         return {"empty": True}
     w, mat = feats["windows"], feats["matrix"]
     known = feats["base_counts"][feats["base_counts"] > 0].index
     known_mat = mat[known]  # D3/D4 see only templates the baseline knows; novelty is D2's job
-    tpl = ctx.q("SELECT template_id, template, max_level FROM templates")
-    levels = dict(zip(tpl["template_id"], tpl["max_level"]))
-    texts = dict(zip(tpl["template_id"], tpl["template"]))
+    levels, texts = explicit_levels(ctx)
     cfg = ctx.settings
     parts = [_d1(w, cfg), _d2(w, mat, feats["base_counts"], levels, texts, cfg)]
     for name, fn in (("D3", _d3), ("D4", _d4)):

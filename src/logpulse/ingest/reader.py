@@ -178,6 +178,7 @@ def ingest(path: Path, ctx) -> dict:
                     "template_id": miner.add(content), "message": line, "session_id": fx["session_id"],
                     "request_id": fx["request_id"], "instance_id": fx["instance_id"],
                     "latency_ms": fx["latency_ms"], "status_code": fx["status_code"],
+                    "level_inferred": bool(rec.get("level_inferred", False)),
                 }
                 if rec["ts"] is not None:
                     info["ts_found"] += 1
@@ -260,6 +261,8 @@ def _profile(ctx, files_info: list[dict]) -> dict:
     top = [{"template_id": a, "template": b, "n": int(c), "max_level": d} for a, b, c, d in con.execute(
         "SELECT template_id, template, n, max_level FROM templates ORDER BY n DESC LIMIT 10").fetchall()]
     key = {"errors": int(one("SELECT count(*) FROM events WHERE level IN ('ERROR','FATAL')")),
+           "errors_from_words": int(one("SELECT count(*) FROM events WHERE level IN ('ERROR','FATAL') "
+                                        "AND level_inferred")),
            "warnings": int(one("SELECT count(*) FROM events WHERE level = 'WARN'"))}
     for name, pattern in KEY_EVENT_PATTERNS.items():
         key[name] = int(one("SELECT count(*) FROM events WHERE regexp_matches(message, ?)", [pattern]))
@@ -291,6 +294,7 @@ def _profile(ctx, files_info: list[dict]) -> dict:
         "services": services,
         "levels": levels,
         "n_templates": int(one("SELECT count(*) FROM templates")),
+        "n_levels_guessed": int(one("SELECT count(*) FROM events WHERE level_inferred")),
         "top_templates": top,
         "key_events": key,
         "has_latency": bool(n_lat),

@@ -126,7 +126,8 @@ def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> i
     n_votes = (rows["d1_effective"].astype(int) + rows["D2_fired"].astype(int) + rows["D3_fired"].astype(int)
                + rows["D4_fired"].astype(int) + rows["S5_fired"].astype(int))
     rows["n_votes"] = n_votes
-    rows["is_anom"] = (n_votes >= min_votes) | (rows["d1_effective"] & (rows["D1_score"] >= zext))
+    strong = rows["D2_strong"].fillna(False).astype(bool) if "D2_strong" in rows else False
+    rows["is_anom"] = (n_votes >= min_votes) | (rows["d1_effective"] & (rows["D1_score"] >= zext)) | strong
 
     window_s = float(det["window_s"])
     texts = det["texts"]
@@ -142,9 +143,11 @@ def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> i
         svc = rows.at[idx[0], "service"]
         ev = evidence.collect(ctx.con, svc, t0, t1, new_t + resid_t, signals, window_s,
                               int(cfg["evidence"]["min_lines"]), int(cfg["evidence"]["max_lines"]))
-        review, why = verifier.evidence_gate(len(ev), len(fired), max_z, cfg)
+        is_strong = bool(rows.loc[idx, "D2_strong"].any()) if "D2_strong" in rows else False
+        review, why = verifier.evidence_gate(len(ev), len(fired), max_z, cfg, strong=is_strong)
         n_det = len(fired)
-        severity = "high" if n_det >= 3 or max_z >= 10 else ("medium" if n_det == 2 or max_z >= zext else "low")
+        severity = "high" if n_det >= 3 or max_z >= 10 else ("medium" if n_det == 2 or max_z >= zext or is_strong
+                                                             else "low")
         lasted = f" Lasted {len(idx)} window(s)." if len(idx) > 1 else ""
         reason = " | ".join(f"{d}: {votes[d]['reason']}" for d in fired if votes[d]["reason"]) + lasted
         if review:

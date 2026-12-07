@@ -130,6 +130,6 @@
 | Why are errors not your main signal? | Because the same errors happen in normal periods. Flagging them would be a false alarm. |
 | What if the logs are a totally different system? | Same command; the format is detected automatically, with a fallback for unknown formats. 13 unseen log types parsed at 100 %. |
 | How long does it take? | About 12 seconds for 207,820 lines on a laptop. |
-| How accurate is it? | Scored with `python -m logpulse eval` against the dataset's own labels. OpenStack, per VM: 4 of 4 failing VMs found, 1 false alarm out of 2,065 healthy VMs. On BGL it misses most alert windows (recall 0.09) because single error lines in sparse windows don't vote; we say so. |
+| How accurate is it? | Scored with `python -m logpulse eval` against the dataset's own labels. OpenStack, per VM: 4 of 4 failing VMs found, 1 false alarm out of 2,065 healthy VMs. BGL supercomputer logs, per window: precision 0.67, recall 0.79; about 4 in 10 of its anomalies are FATAL lines the admins didn't label as alerts. |
 | Did it warn early? | Not really: about 1 minute after the first failing VM started. Fast detection, not a long-range forecast. |
 | What does the LLM do? | Nothing on Day 1. All numbers and text here come from code. An LLM may only reword facts later, and a Verifier rejects any number it invents. |

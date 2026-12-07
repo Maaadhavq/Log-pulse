@@ -23,7 +23,7 @@ Run the pipeline once and everything below is in `data/logpulse.duckdb` and `art
 | Source | What's in it | Filled now? |
 |---|---|---|
 | `runs` table | one row per run: lines, events, parse_rate, formats (JSON), window_s, baseline_start/end, status | yes |
-| `events` | one row per log line: ts, service, level, template_id, message (raw line), ids, latency_ms, status_code | yes |
+| `events` | one row per log line: ts, service, level, template_id, message (raw line), ids, latency_ms, status_code, `level_inferred` (True = level guessed from words; show it as "guessed") | yes |
 | `templates` | template_id, template text, n, first_ts, last_ts, max_level | yes |
 | `windows` | per service × window: n_logs, error_rate, warn_rate, p50/p95_latency_ms, ram/disk/vcpu_pct, `in_baseline` (for the green band) | yes |
 | `anomalies` | see shape below; `scope` = window or session; `is_normal_spike` rows are S5 "normal" spikes | yes |

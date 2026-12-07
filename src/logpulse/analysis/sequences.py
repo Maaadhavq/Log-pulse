@@ -62,20 +62,23 @@ def _session_d1(s: pd.DataFrame, base: np.ndarray, cfg: dict) -> tuple[list[list
     thr = float(cfg["detectors"]["z_threshold"])
     signals: list[list] = [[] for _ in range(len(s))]
     maxz = [0.0] * len(s)
-    for metric, floor, min_value in (("max_latency_ms", None, None), ("n_error", 1.0, 2)):
-        b = s.loc[base, metric].dropna()
+    # errors counted from levels the program wrote (guessed levels never vote)
+    err_col = "n_error_explicit" if "n_error_explicit" in s else "n_error"
+    for metric, col, floor, min_value in (("max_latency_ms", "max_latency_ms", None, None),
+                                          ("n_error", err_col, 1.0, 2)):
+        b = s.loc[base, col].dropna()
         if len(b) < MIN_BASE_SESSIONS:
             continue
         med = float(b.median())
         scale = max(MAD_K * float((b - med).abs().median()), floor if floor is not None else max(1.0, 0.05 * med))
         hi = float(b.quantile(0.995))
-        z = (s[metric] - med) / scale
-        hit = (z >= thr) & (s[metric] > hi)
+        z = (s[col] - med) / scale
+        hit = (z >= thr) & (s[col] > hi)
         if min_value is not None:
-            hit &= s[metric] >= min_value
+            hit &= s[col] >= min_value
         for i in np.flatnonzero(hit.fillna(False).to_numpy()):
             zi = float(z.iloc[i])
-            signals[i].append({"metric": metric, "observed": round(float(s[metric].iloc[i]), 4),
+            signals[i].append({"metric": metric, "observed": round(float(s[col].iloc[i]), 4),
                                "baseline": round(med, 4), "z": round(zi, 2)})
             maxz[i] = max(maxz[i], abs(zi))
     return signals, maxz
@@ -117,7 +120,9 @@ def detect(ctx, feats: dict) -> tuple[list[dict], dict]:
         summary["note"] = f"abstained: only {int(base.sum())} sessions start inside the baseline"
         return [], summary
 
-    meta = ctx.q("""SELECT session_id, max(latency_ms) AS max_latency_ms, mode(source_file) AS source_file
+    meta = ctx.q("""SELECT session_id, max(latency_ms) AS max_latency_ms, mode(source_file) AS source_file,
+                           count(*) FILTER (WHERE level IN ('ERROR', 'FATAL') AND NOT coalesce(level_inferred, false))
+                               AS n_error_explicit
                     FROM events WHERE session_id IS NOT NULL GROUP BY 1""")
     bounds = ctx.q("SELECT source_file, min(ts) AS f0, max(ts) AS f1 FROM events GROUP BY 1")
     s = s.merge(meta, on="session_id", how="left").merge(bounds, on="source_file", how="left")
@@ -136,9 +141,7 @@ def detect(ctx, feats: dict) -> tuple[list[dict], dict]:
     summary["gapped_sessions"] = int(gapped.sum())
     seqs = [json.loads(x) for x in s["event_seq"]]
 
-    tpl = ctx.q("SELECT template_id, template, max_level FROM templates")
-    levels = dict(zip(tpl["template_id"], tpl["max_level"]))
-    texts = dict(zip(tpl["template_id"], tpl["template"]))
+    levels, texts = detectors.explicit_levels(ctx)  # guessed levels never make a template severe
 
     # D5 sequences
     d = cfg["detectors"]
@@ -169,7 +172,8 @@ def detect(ctx, feats: dict) -> tuple[list[dict], dict]:
         for name, f in (("D1", f1), ("D2", f2), ("D3", f3), ("D5", f5)):
             fired_count[name] += int(f)
         n = f1 + f2 + f3 + f5
-        if not (n >= min_votes or (f1 and maxz[i] >= zext)):
+        strong = f2 and bool(d2.at[i, "D2_strong"])  # a never-seen FATAL message type in this session
+        if not (n >= min_votes or (f1 and maxz[i] >= zext) or strong):
             continue
         votes = {
             "D1": {"fired": f1, "score": round(maxz[i], 3), "reason": "; ".join(
@@ -182,9 +186,9 @@ def detect(ctx, feats: dict) -> tuple[list[dict], dict]:
         }
         fired = [k for k, v in votes.items() if v["fired"]]
         ev = _evidence(ctx.con, s.at[i, "session_id"], [m[0] for m in misses[i]][:3], int(cfg["evidence"]["max_lines"]))
-        review, why = verifier.evidence_gate(len(ev), len(fired), maxz[i], cfg)
-        severity = "high" if len(fired) >= 3 or maxz[i] >= 10 else ("medium" if len(fired) == 2 or maxz[i] >= zext
-                                                                     else "low")
+        review, why = verifier.evidence_gate(len(ev), len(fired), maxz[i], cfg, strong=strong)
+        severity = "high" if len(fired) >= 3 or maxz[i] >= 10 else (
+            "medium" if len(fired) == 2 or maxz[i] >= zext or strong else "low")
         reason = f"session {s.at[i, 'session_id']} ({int(s.at[i, 'n_events'])} events): " + " | ".join(
             f"{k}: {votes[k]['reason']}" for k in fired if votes[k]["reason"])
         if review:

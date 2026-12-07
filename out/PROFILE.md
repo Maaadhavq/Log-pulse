@@ -1,11 +1,11 @@
 # Dataset profile: `data\raw\OpenStack`
 
-Generated from run `20261207T111958Z-0203` by `python -m logpulse explore`. Every number below comes from code.
+Generated from run `20261207T113514Z-ec77` by `python -m logpulse explore`. Every number below comes from code.
 
 ## Files and parsing
 
 - Lines (non-blank): **207,820** · events: **207,820** · stack-trace continuation lines: 0 · skipped lines/files: 1
-- Parse rate: **100.00%** · lines with a timestamp: 100.00%
+- Parse rate: **100.00%** · lines with a timestamp: 100.00% · levels guessed from words (no level field): 0.00%
 - Time range: **2017-05-14 19:39:01.445000 → 2017-05-17 12:02:35.320000** (64.4 h)
 
 | file | format | lines | events | continuation | skipped | truncated | note |
@@ -84,7 +84,7 @@ WARN lines:
 
 | event | lines | how it is counted |
 |---|---|---|
-| errors | 196 | level ERROR or FATAL |
+| errors | 196 | level ERROR or FATAL (0 of them guessed from words: these never vote in detection) |
 | warnings | 3,118 | level WARN |
 | restarts | 0 | restart / reboot / starting up / shutting down in the line |
 | timeouts | 0 | timeout / timed out in the line |

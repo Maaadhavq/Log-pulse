@@ -18,6 +18,7 @@ TABLES: dict[str, list[tuple[str, str]]] = {
         ("host", "VARCHAR"), ("level", "VARCHAR"), ("component", "VARCHAR"), ("template_id", "VARCHAR"),
         ("message", "VARCHAR"), ("session_id", "VARCHAR"), ("request_id", "VARCHAR"),
         ("instance_id", "VARCHAR"), ("latency_ms", "DOUBLE"), ("status_code", "INTEGER"),
+        ("level_inferred", "BOOLEAN"),  # True = the line had no level field; level guessed from words
     ],
     "templates": [
         ("template_id", "VARCHAR"), ("template", "VARCHAR"), ("n", "BIGINT"),

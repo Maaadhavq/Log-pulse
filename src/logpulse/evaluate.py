@@ -121,7 +121,16 @@ def eval_lines(q, run: pd.Series) -> list[dict]:
         base_cells = set(zip(base["service"], (base["window_start"] - pd.Timestamp(0)) // pd.Timedelta(milliseconds=1)
                              // wms))
         hit_lines = sum(1 for s, b in zip(alerts["service"], alerts["bucket"]) if (s, b) in pred)
+        mid = (min(b for _, b in windows) + max(b for _, b in windows)) / 2 if windows else 0
+
+        def half(cells: set, first: bool) -> set:
+            return {c for c in cells if (c[1] < mid) == first}
+
+        split = {name: _prf(len(half(pred & truth, first)), len(half(pred - truth, first)),
+                            len(half(truth - pred, first)))
+                 for name, first in (("first_half", True), ("second_half", False))}
         results.append({
+            "time_split": split,
             "file": sf, "lines": len(ev), "alert_lines": len(labels),
             "alert_lines_mapped": len(alerts), "alert_codes": pd.Series(list(labels.values())).value_counts().to_dict()
             if labels else {},

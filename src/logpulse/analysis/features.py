@@ -77,6 +77,9 @@ def build(ctx) -> dict:
                count(*) AS n_logs,
                count(*) FILTER (WHERE level IN ('ERROR', 'FATAL')) AS n_error,
                count(*) FILTER (WHERE level = 'WARN') AS n_warn,
+               count(*) FILTER (WHERE level IN ('ERROR', 'FATAL') AND NOT coalesce(level_inferred, false))
+                   AS n_error_explicit,
+               count(*) FILTER (WHERE level = 'WARN' AND NOT coalesce(level_inferred, false)) AS n_warn_explicit,
                count(latency_ms) AS n_latency,
                quantile_cont(latency_ms, 0.5) AS p50_latency_ms,
                quantile_cont(latency_ms, 0.95) AS p95_latency_ms,
@@ -110,7 +113,7 @@ def build(ctx) -> dict:
         idx = idx[idx <= b_max]
         f = part.set_index("bucket").reindex(idx)
         f["service"] = svc
-        for c in ["n_logs", "n_error", "n_warn", "n_latency", *KEYWORDS]:
+        for c in ["n_logs", "n_error", "n_warn", "n_error_explicit", "n_warn_explicit", "n_latency", *KEYWORDS]:
             f[c] = f[c].fillna(0).astype(int)
         # first window of a service and the last window of the data are usually partial
         f["partial"] = False
@@ -122,6 +125,9 @@ def build(ctx) -> dict:
     with np.errstate(divide="ignore", invalid="ignore"):
         w["error_rate"] = np.where(w["n_logs"] > 0, w["n_error"] / w["n_logs"].clip(lower=1), np.nan)
         w["warn_rate"] = np.where(w["n_logs"] > 0, w["n_warn"] / w["n_logs"].clip(lower=1), np.nan)
+        # detection uses levels the program wrote; levels guessed from words are shown but never vote
+        w["error_rate_explicit"] = np.where(w["n_logs"] > 0, w["n_error_explicit"] / w["n_logs"].clip(lower=1), np.nan)
+        w["warn_rate_explicit"] = np.where(w["n_logs"] > 0, w["n_warn_explicit"] / w["n_logs"].clip(lower=1), np.nan)
     if not res.empty:
         piv = res.pivot_table(index=["service", "bucket"], columns="name", values="v").reset_index()
         w = w.merge(piv, on=["service", "bucket"], how="left")

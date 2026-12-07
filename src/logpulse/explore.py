@@ -219,7 +219,8 @@ def write_profile(q, res: dict, w: pd.DataFrame, run: pd.Series, chart_names: li
     md += ["## Files and parsing", "",
            f"- Lines (non-blank): **{p['n_lines']:,}** · events: **{n_events:,}** · stack-trace continuation lines: "
            f"{p['n_continuation']:,} · skipped lines/files: {p['n_skipped']:,}",
-           f"- Parse rate: **{100 * p['parse_rate']:.2f}%** · lines with a timestamp: {100 * p['ts_rate']:.2f}%",
+           f"- Parse rate: **{100 * p['parse_rate']:.2f}%** · lines with a timestamp: {100 * p['ts_rate']:.2f}%"
+           f" · levels guessed from words (no level field): {100 * p.get('n_levels_guessed', 0) / max(n_events, 1):.2f}%",
            f"- Time range: **{p['time_start']} → {p['time_end']}** ({p['span_seconds'] / 3600:.1f} h)", ""]
     files = pd.DataFrame(p["files"])[["file", "format", "lines", "events", "continuation", "skipped", "truncated",
                                       "note"]].fillna("")
@@ -254,7 +255,8 @@ def write_profile(q, res: dict, w: pd.DataFrame, run: pd.Series, chart_names: li
     ke = p["key_events"]
     md += ["## Key events", "",
            "| event | lines | how it is counted |", "|---|---|---|",
-           f"| errors | {ke['errors']:,} | level ERROR or FATAL |",
+           f"| errors | {ke['errors']:,} | level ERROR or FATAL ({ke.get('errors_from_words', 0):,} of them guessed "
+           "from words: these never vote in detection) |",
            f"| warnings | {ke['warnings']:,} | level WARN |",
            f"| restarts | {ke['restarts']:,} | restart / reboot / starting up / shutting down in the line |",
            f"| timeouts | {ke['timeouts']:,} | timeout / timed out in the line |",

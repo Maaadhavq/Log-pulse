@@ -95,11 +95,12 @@ def check(text: str, facts: Any) -> Verdict:
     return Verdict(ok=not rejected, rejected=rejected)
 
 
-def evidence_gate(n_evidence_lines: int, n_votes: int, max_abs_z: float, cfg: dict) -> tuple[bool, str]:
-    """Return (needs_review, reason)."""
+def evidence_gate(n_evidence_lines: int, n_votes: int, max_abs_z: float, cfg: dict,
+                  strong: bool = False) -> tuple[bool, str]:
+    """Return (needs_review, reason). `strong` = a never-seen FATAL message type, strong on its own."""
     min_lines = cfg["evidence"]["min_lines"]
     if n_evidence_lines < min_lines:
         return True, f"only {n_evidence_lines} evidence line(s), fewer than {min_lines}"
-    if n_votes < cfg["fusion"]["min_votes"] and max_abs_z < cfg["detectors"]["z_extreme"]:
+    if n_votes < cfg["fusion"]["min_votes"] and max_abs_z < cfg["detectors"]["z_extreme"] and not strong:
         return True, "supported by a single weak detector"
     return False, ""

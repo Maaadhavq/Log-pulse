@@ -64,13 +64,13 @@ Settings come from the report's component tests (§8 there). Keep them unless a 
 | ID | Detector | Votes when | Report baseline |
 |---|---|---|---|
 | D1 | robust z-score on error rate, volume (spike or silence), p95 latency, 5xx rate, resource % | \|z\| ≥ 3.5 in the bad direction **and** beyond the baseline's 99.5th percentile (recurring normal patterns don't alarm) | – |
-| D2 | template novelty/rarity vs baseline, weighted by level | a never-seen WARN/ERROR/FATAL template, or several new INFO templates | – |
+| D2 | template novelty/rarity vs baseline, weighted by the levels the program wrote (guessed levels count as INFO) | a never-seen WARN/ERROR/FATAL template, or several new INFO templates. A never-seen FATAL template is **strong**: an anomaly on its own | BGL 2k windows F1 0.14 → 0.73 with the strong form |
 | D3 | PCA reconstruction error (SPE) on log-scaled counts of templates the baseline knows | SPE above the baseline's high quantile | HDFS 100k sessions: P 0.975, R 0.605, F1 0.747 |
 | D4 | IsolationForest on known-template counts + rates (fit on baseline) | predicted outlier; top features reported | HDFS 100k: F1 0.620 |
 | D5 | n-gram next-event model with backoff (h = 10, top-9) and an end-of-session token | an event outside the top-9 predictions, or an early end | DeepLog HDFS split: P 0.917, R 0.800, F1 0.855; ~1 s to train, no PyTorch |
 When a session key exists (OpenStack instance, HDFS block), the agent also judges each session: D1 on its slowest operation and error count, D2, D3 and D5, with the same fusion rule (`analysis/sequences.py`). Sessions cut by a file edge or a system-wide logging gap are not judged on their order or mix.
 
-**Fusion.** An anomaly needs ≥ 2 votes, or D1 alone with |z| ≥ 6. Severity comes from the number of votes and the strongest signal.
+**Fusion.** An anomaly needs ≥ 2 votes, or D1 alone with |z| ≥ 6, or D2's strong form. Severity comes from the number of votes and the strongest signal. Levels guessed from words (lines with no level field) never vote anywhere.
 
 **Spike classifier (S5).** A volume spike is *normal* when error/warn rates stay within baseline, no new templates appear, latency and resources stay flat, and it lasts one window. Otherwise it is an anomaly. The reason is stored either way and shown on the Anomalies page.
 

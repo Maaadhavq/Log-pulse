@@ -51,6 +51,9 @@ Need a change in someone else's files? Open an issue and tag them. `schema.py`, 
 - **Teammate 3:** setup, then open `data/sample/OpenStack_2k.log` and fill `docs/data-notes.md` (services, time range, levels, frequent messages, anything that looks like trouble). Run `python scripts/get_data.py --full` for the full OpenStack data (5.4 MB) and note where the failures are.
 - **Teammate 4:** ask the mentors the questions in `CLAUDE.md` §15 and write the answers in the pinned "Mentor answers" issue. Then follow `README.md` on your own laptop from scratch and open an issue for every snag. Then start `JUDGING.md`.
 
+## Frontend and Docker
+Whoever builds the dashboard and Docker: start with [`docs/FRONTEND_HANDOVER.md`](FRONTEND_HANDOVER.md) (data that exists now, code snippets, the API plan if you build a separate web app, a Dockerfile starting point).
+
 ## Kickoff prompt for Kiyo's Claude Code
 ```text
 Read CLAUDE.md and ARCHITECTURE.md fully. I am lane 2 (dashboard + Docker). I own ONLY app/, Dockerfile,

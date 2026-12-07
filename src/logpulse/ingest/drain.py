@@ -9,13 +9,15 @@ from drain3.template_miner_config import TemplateMinerConfig
 
 logging.getLogger("drain3").setLevel(logging.WARNING)
 
+# Order matters: specific shapes first, plain numbers last. All masks are generic (no dataset names).
 MASKS = [
     (r"blk_-?\d+", "BLK"),
     (r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "UUID"),
     (r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?![\d.])", "IP"),
+    (r"(?<![\w])(?:/[\w.\-]+){2,}/?", "PATH"),
     (r"\b0x[0-9a-fA-F]+\b", "HEX"),
-    (r"\b[0-9a-fA-F]{16,}\b", "HEX"),
-    (r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?![\w.])", "NUM"),
+    (r"(?<![A-Za-z0-9])(?=[0-9a-fA-F]*\d)(?=[0-9a-fA-F]*[a-fA-F])[0-9a-fA-F]{8,}(?![A-Za-z0-9])", "HEX"),
+    (r"(?<![A-Za-z0-9])[-+]?\d+(?:\.\d+)?(?![A-Za-z0-9])", "NUM"),
 ]
 
 

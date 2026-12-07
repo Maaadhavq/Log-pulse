@@ -22,14 +22,20 @@ def run(state: dict, ctx) -> dict:
 
 
 def detect(state: dict, ctx) -> dict:
-    win = features.build(ctx)
-    votes = detectors.run_all(ctx, win)
-    n_anomalies = fusion.fuse_and_store(ctx, votes)
+    for table in ("anomalies", "sessions", "windows"):  # re-runs (`analyze`) start clean
+        ctx.con.execute(f"DELETE FROM {table}")
+    feats = features.build(ctx)
+    det = detectors.run_all(ctx, feats)
+    n_anomalies = fusion.fuse_and_store(ctx, det)
     f = findings.build(ctx)
     exp = llm.explain("findings_summary", f["facts"], f["summary_rules"], ctx=ctx, agent="log_analysis")
     findings.write(ctx, f, exp)
-    return {"n_anomalies": n_anomalies, "window_s": win.get("window_s"), "summary_source": exp.source,
-            "summary": exp.text}
+    votes = det.get("votes")
+    fired = {d: int(votes[f"{d}_fired"].sum()) for d in ("D1", "D2", "D3", "D4")} if votes is not None else {}
+    return {"n_anomalies": n_anomalies, "window_s": ctx.window_info.get("window_s"),
+            "n_windows": ctx.window_info.get("n_windows"), "baseline_start": ctx.window_info.get("baseline_start"),
+            "baseline_end": ctx.window_info.get("baseline_end"), "windows_fired": fired,
+            "summary_source": exp.source, "summary": exp.text}
 
 
 def zoom(state: dict, ctx) -> dict:

@@ -63,10 +63,10 @@ Settings come from the report's component tests (§8 there). Keep them unless a 
 **Detectors.** Each returns, per window or session, a score, a vote and a reason in words.
 | ID | Detector | Votes when | Report baseline |
 |---|---|---|---|
-| D1 | robust z-score on error/warn rate, volume (spike or silence), p95 latency, 5xx rate, resource % | \|z\| ≥ 3.5 in the bad direction | – |
+| D1 | robust z-score on error rate, volume (spike or silence), p95 latency, 5xx rate, resource % | \|z\| ≥ 3.5 in the bad direction **and** beyond the baseline's 99.5th percentile (recurring normal patterns don't alarm) | – |
 | D2 | template novelty/rarity vs baseline, weighted by level | a never-seen WARN/ERROR/FATAL template, or several new INFO templates | – |
-| D3 | PCA reconstruction error (SPE) on log-scaled template counts | SPE above the baseline's high quantile | HDFS 100k sessions: P 0.975, R 0.605, F1 0.747 |
-| D4 | IsolationForest on template counts + rates (fit on baseline) | predicted outlier; top features reported | HDFS 100k: F1 0.620 |
+| D3 | PCA reconstruction error (SPE) on log-scaled counts of templates the baseline knows | SPE above the baseline's high quantile | HDFS 100k sessions: P 0.975, R 0.605, F1 0.747 |
+| D4 | IsolationForest on known-template counts + rates (fit on baseline) | predicted outlier; top features reported | HDFS 100k: F1 0.620 |
 | D5 | n-gram next-event model with backoff (h = 10, top-9) and an end-of-session token | an event outside the top-9 predictions, or an early end | DeepLog HDFS split: P 0.917, R 0.800, F1 0.855; ~1 s to train, no PyTorch |
 D3 and D5 run on sessions when a key exists, otherwise on windows.
 

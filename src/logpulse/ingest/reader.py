@@ -19,6 +19,7 @@ from .formats import GENERIC, KNOWN, Format, csv_format, generic
 SKIP_SUFFIXES = {".zip", ".tar", ".tgz", ".7z", ".rar", ".bz2", ".xz", ".png", ".jpg", ".jpeg", ".gif", ".pdf",
                  ".exe", ".dll", ".so", ".pyc", ".duckdb", ".wal", ".parquet", ".xlsx", ".docx"}
 COMPANION_SUFFIXES = ("_structured.csv", "_templates.csv")  # LogHub parser outputs, not logs
+LABEL_NAME_RE = re.compile(r"label", re.I)  # evaluation labels: only evaluate.py may read them (CLAUDE.md §8)
 CONTINUATION_RE = re.compile(r"^(\s+\S|at\s|Caused by:|\.\.\.\s*\d+\s+more|Traceback \(|\s*File \")")
 KEY_EVENT_PATTERNS = {
     "restarts": r"(?i)\b(restart(ed|ing)?|reboot(ed|ing)?|starting up|shutting down|shutdown)\b",
@@ -125,6 +126,9 @@ def ingest(path: Path, ctx) -> dict:
         files_info.append(info)
         if fp.name.endswith(COMPANION_SUFFIXES) or fp.suffix.lower() in SKIP_SUFFIXES:
             info["note"] = "not a log file"
+            continue
+        if LABEL_NAME_RE.search(fp.name):
+            info["note"] = "label file: evaluation only, never analysed"
             continue
         if fp.stat().st_size == 0:
             info["note"] = "empty file"

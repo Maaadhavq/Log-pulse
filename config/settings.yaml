@@ -19,7 +19,7 @@ drain:
 detectors:
   z_threshold: 3.5
   z_extreme: 6.0
-  min_logs_for_rate: 3   # skip rate z-scores on windows with fewer lines
+  min_logs_for_rate: 5   # skip rate z-scores on windows with fewer lines
   rare_max_count: 1      # a template seen at most this often in the baseline is "rare"
   pca_variance: 0.95
   pca_quantile: 0.995

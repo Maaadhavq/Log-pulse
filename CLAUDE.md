@@ -16,9 +16,9 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Architecture | Lean-4 + Verifier (`ARCHITECTURE.md`), chosen 7 Dec from the research report without a 4-way bench (no time) |
 | Runtime LLM | not chosen yet: `LLM_PROVIDER=none`, so every text comes from rules. `LLM_PROVIDER=fake` exists for tests only |
 | Python | 3.11 (`.venv`); Docker image `python:3.11-slim` |
-| Works end-to-end (verified live) | nothing yet |
-| Works but simulated or mocked (say so in the demo) | none |
-| Next up | §11, Day 1 step 2 |
+| Works end-to-end (verified live) | `run` on any file or folder through LangGraph (4 agents + Verifier); Log Analysis: parsing (7 formats + fallback), Drain3, windows, quietest-slice baseline, D1–D4, fusion, S5 spike classifier, evidence, `findings.json`; Advisor rules answers with traps; `check` 13/13 unseen logs; dashboard stub (Kiyo is replacing it). Verified 7 Dec ~14:30 IST |
+| Works but simulated or mocked (say so in the demo) | Correlation and Prediction agents are stubs (they write nothing yet); no LLM (`LLM_PROVIDER=none`), so every sentence is rules text |
+| Next up | D5 + session-level detection (instances), then Day 2: Correlation, Prediction (§11) |
 
 ---
 
@@ -111,14 +111,14 @@ every LLM sentence ─► [Verifier] ─► approved | rules text | "needs human
 ## 4. Methods (defaults; change one only with a DECISIONS.md entry)
 **Parsing:** known regexes for OpenStack, HDFS, BGL and syslog, JSON lines and CSV, plus a generic fallback (timestamp + level + rest = message). Never fail on an unknown format: degrade, and report parse rate and skipped lines. Lines without a timestamp attach to the previous event (stack traces). No timestamps at all → line order is used as time, and the profile says so.
 **Templates:** Drain3 with masking (block id, IP, UUID, hex, numbers), `sim_th 0.7`, `depth 5`. OpenStack groups badly under Drain3, so its fields (status, len, latency, instance, request id, resource view) come from regexes.
-**Windows:** group events per service into fixed time windows. Size is picked automatically for about 150–400 windows (clamped to 10 s – 1 h); `--window` overrides. **Sessions** by key (HDFS block, OpenStack instance, request id) when a key exists.
+**Windows:** group events per service into fixed time windows. Size is picked automatically for about 150–400 windows (clamped to 10 s – 1 h), measured on the time that has logs when the data has long gaps; `--window` overrides. Empty windows are kept for up to 3 windows after activity (silence after an outage shows; collection gaps don't). **Sessions** by key (HDFS block, OpenStack instance, request id) when a key exists. Files with "label" in the name are never ingested.
 **Features per service × window:** log volume, error rate, warn rate, count per template, new and rare templates (vs baseline), keyword families (restart, timeout, connection refused, out of memory, disk), latency p50/p95 and 5xx rate (if present), used_ram / used_disk / used_vcpus as % of total (if present).
 **Baseline:** the **quietest contiguous 30–40 % slice** of the timeline (lowest error+warn rate; earliest on ties). Robust statistics (median, MAD), not mean/std. Labels never used.
 **Detectors (each returns a score and a reason):**
-- D1 robust z-score (|z| ≥ 3.5) on error/warn rate, volume (spike or silence), latency p95, 5xx rate, resource %.
+- D1 robust z-score (|z| ≥ 3.5) on error rate, volume (spike or silence), latency p95, 5xx rate, resource %, **and** beyond the baseline's 99.5th percentile (patterns that recur in the normal period don't alarm). Rates need ≥ 5 lines and ≥ 2 errors in the window; p95 needs ≥ 5 timed requests; partial first/last windows are excluded from volume. Warn rate is charted but does not vote. Volume drops never vote alone.
 - D2 template novelty/rarity vs baseline, weighted up for WARN/ERROR/FATAL.
-- D3 PCA reconstruction error (SPE) on log-scaled template counts.
-- D4 IsolationForest on template counts plus rates; report the top contributing features.
+- D3 PCA reconstruction error (SPE) on log-scaled counts of templates the baseline knows (novelty is D2's job).
+- D4 IsolationForest on known-template counts plus rates; report the top contributing features.
 - D5 n-gram next-event model with backoff and an end-of-session token (sessions; windows when no key exists).
 
 **Fusion:** an anomaly needs ≥ 2 detectors to vote, or D1 alone with |z| ≥ 6. Severity comes from the votes and the strongest signal.
@@ -276,7 +276,10 @@ Everyone must be able to explain the whole pipeline in 60 seconds (`ARCHITECTURE
 ## 14. Results (numbers only from code output; give the command and the output path)
 | Time | Dataset | Metric | Value | Command / artifact |
 |---|---|---|---|---|
-| | | | | |
+| 7 Dec 14:05 IST | LogHub 2k samples | template grouping accuracy vs LogHub ground truth | HDFS 0.998 · BGL 0.879 (113 vs 120 templates) · OpenStack 0.415 | `python scripts/check_parser.py` |
+| 7 Dec 14:30 IST | 13 unseen LogHub 2k logs | no crash · parse rate · timestamp rate | 13/13 pass · 1.000 · 1.000 | `python -m logpulse check` |
+| 7 Dec 14:30 IST | Full OpenStack (207,820 lines, 3 files) | end-to-end time (laptop) | 10.3–10.7 s (Log Analysis 8.8 s) | `python -m logpulse run data/raw/OpenStack` |
+| 7 Dec 14:35 IST | Full OpenStack | anomalies | 3. Two in the failure-injected file (`openstack_abnormal.log`, 14 May 21:00–21:50): nova-compute p95 VM spawn/build time 29.8 s and 31.7 s vs baseline 21.1 s (z 8.3, 10.1), builds up to 51.6 s; one periodic image-cache error burst (normal file) | same; `anomalies` table, evidence lines 16728–17237 |
 
 ---
 

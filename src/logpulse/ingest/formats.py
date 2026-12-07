@@ -157,7 +157,7 @@ def find_timestamp(line: str) -> tuple[datetime | None, int]:
 # ---------------------------------------------------------------- known formats
 OPENSTACK_RE = re.compile(
     r"^(?P<logrecord>\S+\.log\S*)\s+(?P<date>\d{4}-\d{2}-\d{2})\s+(?P<time>\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s+"
-    r"(?P<pid>\d+)\s+(?P<level>[A-Z]+)\s+(?P<component>\S+)\s+(?:\[(?P<addr>[^\]]*)\]\s*)?(?P<content>.*)$"
+    r"(?P<pid>\d+)\s+(?P<level>[A-Z]+)\s+(?P<component>\S+)(?:\s+(?:\[(?P<addr>[^\]]*)\]\s*)?(?P<content>.*))?$"
 )
 HDFS_RE = re.compile(
     r"^(?P<date>\d{6})\s+(?P<time>\d{6})\s+(?P<pid>\d+)\s+(?P<level>[A-Z]+)\s+(?P<component>[^\s:]+):\s+(?P<content>.*)$"
@@ -182,9 +182,10 @@ def _openstack(line: str, stem: str) -> dict | None:
         ts = datetime.fromisoformat(f"{d['date']} {d['time']}")
     except ValueError:
         return None
-    return {"ts": ts, "level": norm_level(d["level"]) or infer_level(d["content"]),
+    content = d["content"] or ""
+    return {"ts": ts, "level": norm_level(d["level"]) or infer_level(content),
             "service": d["logrecord"].split(".log")[0], "host": None, "component": d["component"],
-            "content": d["content"]}
+            "content": content or d["component"]}
 
 
 def _hdfs(line: str, stem: str) -> dict | None:

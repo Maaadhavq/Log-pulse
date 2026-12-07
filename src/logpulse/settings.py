@@ -17,7 +17,7 @@ DEFAULTS: dict[str, Any] = {
     "detectors": {
         "z_threshold": 3.5,
         "z_extreme": 6.0,
-        "min_logs_for_rate": 3,
+        "min_logs_for_rate": 5,
         "rare_max_count": 1,
         "pca_variance": 0.95,
         "pca_quantile": 0.995,

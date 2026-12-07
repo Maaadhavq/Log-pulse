@@ -20,6 +20,15 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 - 2026-12-07 · `events.message` stores the raw line; Drain3 and field regexes read the message part · evidence must show the real line exactly as logged · storing only the parsed message
 - 2026-12-07 · Evidence references are `{"file", "line"}` pairs · line numbers repeat across files in a folder run · bare line numbers
 - 2026-12-07 · Parse rate = lines that became events or stack-trace continuations; timestamp rate reported separately · the generic fallback keeps every text line, so a separate ts_rate shows how much structure we found · counting only lines with timestamps
+- 2026-12-07 · Drain3 masks also cover digits after separators (`core.728`), 8+ char hex words and file paths · BGL went from 874 templates (769 one-offs) to 113 vs 120 in the ground truth (accuracy 0.879) · the report's narrower masks
+- 2026-12-07 · Warn rate is charted but does not vote in D1 · WARN-driven z-scores on 3-line windows gave 22 alarms in 15 minutes on OpenStack 2k; CLAUDE.md §4 lists error rate, latency, resources, volume · voting on warn rate
+- 2026-12-07 · Rate votes need ≥ 5 lines and ≥ 2 errors in the window; p95 latency needs ≥ 5 timed requests · one stray line made z-scores of 20-100 · smoothing rates with a prior
+- 2026-12-07 · D3/D4 use only templates the baseline knows · otherwise one new line counted as three votes (D2+D3+D4) and fusion meant nothing · all templates
+- 2026-12-07 · D1 also needs the value above the baseline's 99.5th percentile · OpenStack's periodic image-cache error burst recurs in the normal files and raised 7 false alarms; now 1 · plain robust z
+- 2026-12-07 · Window size from active time when the data has gaps; empty windows kept only up to 3 after activity · full OpenStack has a 26 h gap (900 s → 600 s windows); Linux 2k took 16.9 s on a full empty grid, now 2.8 s · a full calendar grid
+- 2026-12-07 · Volume drops never vote alone; partial first/last windows excluded from volume · collection gaps and the cut-off last window look like outages (a false high-severity alarm on full OpenStack) · voting on every drop
+- 2026-12-07 · Files with "label" in the name are skipped by ingest · a folder run on full OpenStack would otherwise ingest anomaly_labels.txt (reading the answers) · trusting the caller to pass only logs
+- 2026-12-07 · Evidence order follows the signal (latency anomaly → the slow requests first) · A-0002's evidence first showed unrelated image-cache WARN lines · fixed WARN-first order
 
 ## Lane 2: dashboard + Docker (Kiyo)
 

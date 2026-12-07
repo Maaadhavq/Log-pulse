@@ -1,10 +1,179 @@
-"""Explore (transitional: the pre-redesign page until it is rebuilt, docs/UI-PROMPT.md §10)."""
+"""Explore (docs/UI-PROMPT.md §3.2, Milestone 1): what the logs are, what is in them, which patterns matter."""
+from __future__ import annotations
+
+import html
+import re
+
+import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
-from ui import legacy
+from ui import components as ui
+from ui import data, theme
 
-legacy.refresh()
-if legacy.run is None and "Explore" not in ("Validation", "Live stream"):
-    st.info("No analysed run yet: pick a dataset in the top bar and press Run pipeline.")
+ss = st.session_state
+rid = data.run_id()
+st.title("Explore")
+if not rid:
+    ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
+    st.stop()
+
+t = theme.tokens()
+run = data.run_row(rid)
+f = data.findings(rid)
+prof = f.get("profile") or {}
+lo, hi = data.time_bounds(rid)
+
+# ---------------------------------------------------------------- dataset profile card
+files = [x for x in data.files_profile(rid)]
+analysed = [x for x in files if x.get("format") != "skipped"]
+skipped = [x for x in files if x.get("format") == "skipped"]
+pr = float(run.get("parse_rate") or 0)
+hosts = data.hosts(rid)
+svcs = data.services(rid)
+fmt_rows = "".join(f"<tr><td>{html.escape(x['file'])}</td><td>{html.escape(str(x.get('format')))} · "
+                   f"{int(x.get('lines') or 0):,} lines" + (f" · {x['skipped']:,} skipped" if x.get("skipped") else "")
+                   + "</td></tr>" for x in analysed[:8])
+label_note = ""
+if any(x.get("format") == "bgl" for x in analysed):
+    label_note = "<tr><td>labels</td><td>first column of each BGL line: <b>evaluation only</b>, never used by detection</td></tr>"
+for x in skipped:
+    label_note += f"<tr><td>{html.escape(x['file'])}</td><td>{html.escape(str(x.get('note') or 'skipped'))}</td></tr>"
+c = st.columns([3, 2])
+with c[0]:
+    ui.md(f"""<div class="lp-card"><b>Dataset profile</b>
+<table class="lp-kv" style="margin-top:6px">
+<tr><td>files</td><td>{len(analysed)} analysed{f', {len(skipped)} skipped' if skipped else ''}</td></tr>{fmt_rows}
+<tr><td>parse rate</td><td>{100 * pr:.1f} % of {int(run.get('n_lines') or 0):,} lines{ui.meter(100 * pr, 'good' if pr >= 0.9 else 'warning')}</td></tr>
+<tr><td>malformed / skipped</td><td>{int(run.get('n_skipped') or 0):,} lines</td></tr>
+<tr><td>time range</td><td>{ui.ts(lo)} → {ui.ts(hi)} ({ui.duration(lo, hi) if lo is not None else '–'})</td></tr>
+<tr><td>services</td><td>{len(svcs)}: {html.escape(', '.join(svcs[:8]))}{' …' if len(svcs) > 8 else ''}</td></tr>
+<tr><td>hosts</td><td>{f'{len(hosts)}: ' + html.escape(', '.join(hosts[:5])) if hosts else 'not in these logs'}</td></tr>
+<tr><td>message types</td><td>{int(prof.get('n_templates') or len(data.templates(rid))):,} (Drain3 templates)</td></tr>
+{label_note}</table></div>""")
+with c[1]:
+    lv = prof.get("levels") or {}
+    tot = max(1, sum(lv.values()))
+    rows = "".join(f"<tr><td>{html.escape(k)}</td><td style='text-align:right'>{v:,}</td>"
+                   f"<td class='lp-muted' style='text-align:right'>{100 * v / tot:.2f} %</td></tr>"
+                   for k, v in sorted(lv.items(), key=lambda kv: -kv[1]))
+    guessed = int(prof.get("n_levels_guessed") or 0)
+    ui.md(f"<div class='lp-card'><b>Levels</b><table class='lp-kv' style='margin-top:6px;width:100%'>{rows}</table>"
+          + (f"<div class='lp-muted'>{guessed:,} levels guessed from words (no level field); guessed levels never vote</div>"
+             if guessed else "") + "</div>")
+
+# ---------------------------------------------------------------- volume by level
+st.subheader("Volume by level")
+vol = data.level_volume(rid, float(run.get("window_s") or 600))
+t0, t1 = data.selected_range(rid)
+if not vol.empty and t0 is not None:
+    vol = vol[(vol["t"] >= t0) & (vol["t"] <= t1)]
+if vol.empty:
+    ui.empty("No lines in this range.")
 else:
-    legacy.page_trends()
+    hide_info = st.toggle("Hide INFO (show warnings and errors at their own scale)", key="hide_info")
+    piv = vol.pivot_table(index="t", columns="level", values="n", aggfunc="sum").fillna(0).sort_index()
+    levels = [x for x in ("INFO", "WARN", "ERROR", "FATAL") if x in piv.columns and not (hide_info and x == "INFO")]
+    other = [x for x in piv.columns if x not in ("INFO", "WARN", "ERROR", "FATAL")]
+    fig = go.Figure()
+    for k, lvl in enumerate(["INFO", "WARN", "ERROR", "FATAL"]):
+        if lvl in levels:
+            fig.add_bar(x=piv.index, y=piv[lvl], name=lvl, marker=dict(color=t["series"][k], line=dict(width=0)),
+                        hovertemplate="%{y:,} lines<extra>" + lvl + "</extra>")
+    if other and not hide_info:
+        fig.add_bar(x=piv.index, y=piv[other].sum(axis=1), name="other / no level",
+                    marker=dict(color=theme.OTHER, line=dict(width=0)), hovertemplate="%{y:,}<extra>other</extra>")
+    theme.plotly_layout(fig, height=260, title=f"Lines per {int(run.get('window_s') or 600)} s window")
+    fig.update_layout(barmode="stack", bargap=0.15, legend=dict(traceorder="normal"))
+    st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+    if not theme.projector():
+        with st.expander("Table view"):
+            st.dataframe(piv.reset_index(), hide_index=True, width="stretch", row_height=ui.row_height())
+
+# ---------------------------------------------------------------- key events (each filters the patterns)
+st.subheader("Key events")
+ke = f.get("key_events") or {}
+w = data.scoped_windows(rid)
+agg = w.groupby("window_start")[["n_error", "n_warn", "kw_restart", "kw_timeout", "kw_conn_refused", "kw_oom",
+                                 "kw_disk"]].sum() if not w.empty else pd.DataFrame()
+EVENTS = [("Errors", ke.get("errors"), "n_error", "level:ERROR"), ("Warnings", ke.get("warnings"), "n_warn", "level:WARN"),
+          ("Restarts", ke.get("restarts"), "kw_restart", "restart|reboot|start"),
+          ("Timeouts", ke.get("timeouts"), "kw_timeout", "time.?out|timed out"),
+          ("Slow requests", ke.get("slow_requests"), None, "time: "),
+          ("Resource", (ke.get("oom") or 0) + (ke.get("disk") or 0), ("kw_oom", "kw_disk"), "memory|disk|ram"),
+          ("Connection", ke.get("conn_refused"), "kw_conn_refused", "connection|refused|unreachable")]
+kc = st.columns(len(EVENTS))
+for k, (label, n, col, pat) in enumerate(EVENTS):
+    with kc[k].container(border=True):
+        series = []
+        if not agg.empty and col is not None:
+            series = (agg[list(col)].sum(axis=1) if isinstance(col, tuple) else agg[col]).tolist()
+        ui.md(f"<div class='lp-label lp-muted'>{label}</div><div style='font-size:1.6em;font-weight:600'>"
+              f"{int(n or 0):,}</div>{ui.sparkline(series, t['ink2'], w=110, h=22)}")
+        if st.button("Patterns", key=f"ke_{k}", type="tertiary", icon=":material/filter_list:", disabled=not n):
+            ss["pattern_query"] = pat
+            st.rerun()
+if ke.get("errors_from_words"):
+    st.caption(f"{ke['errors_from_words']:,} more lines look like errors from their words only (no level field); "
+               "they are shown but never vote.")
+
+# ---------------------------------------------------------------- patterns (Grafana-style)
+st.subheader("Patterns")
+tpl = data.templates(rid)
+if tpl.empty:
+    ui.empty("No message types in this run.")
+    st.stop()
+starts, series = data.template_series(rid)
+if t0 is not None and starts:
+    keep = [i for i, s in enumerate(starts) if t0 <= pd.Timestamp(s) <= t1]
+else:
+    keep = list(range(len(starts)))
+total = float(tpl["n"].sum())
+span = (hi - lo) if lo is not None else None
+fc = st.columns([4, 3, 2], vertical_alignment="bottom")
+query = fc[0].text_input("Search patterns", key="pattern_query", placeholder="text or regex, e.g. timed out; level:ERROR")
+order_by = fc[1].segmented_control("Sort", ["Most lines", "Newest", "Errors first"], default="Most lines",
+                                   key="pattern_sort")
+exclude = fc[2].toggle("Exclude matches", key="pattern_exclude")
+df = pd.DataFrame({
+    "id": tpl["template_id"], "pattern": tpl["template"], "level": tpl["max_level"].fillna("–"), "lines": tpl["n"],
+    "share": 100 * tpl["n"] / max(1.0, total),
+    "volume": [[series.get(tid, [0] * len(starts))[i] for i in keep][-120:] for tid in tpl["template_id"]],
+    "first seen": tpl["first_ts"], "last seen": tpl["last_ts"]})
+df["new"] = [bool(span is not None and pd.notna(x) and pd.Timestamp(x) >= lo + 0.6 * span) for x in tpl["first_ts"]]
+if query:
+    if query.startswith("level:"):
+        m = df["level"].str.upper().str.startswith(query.split(":", 1)[1].strip().upper()[:4])
+    else:
+        try:
+            m = df["pattern"].str.contains(query, case=False, regex=True)
+        except re.error:
+            m = df["pattern"].str.contains(query, case=False, regex=False)
+    df = df[~m] if exclude else df[m]
+rank = {"FATAL": 0, "ERROR": 1, "WARN": 2}
+if order_by == "Newest":
+    df = df.sort_values("first seen", ascending=False)
+elif order_by == "Errors first":
+    df = df.assign(_r=df["level"].map(lambda x: rank.get(str(x).upper(), 9))).sort_values(["_r", "lines"],
+                                                                                         ascending=[True, False])
+st.caption(f"{len(df)} of {len(tpl)} patterns · NEW = first seen in the last 40 % of the timeline · placeholders "
+           "like <*> and <NUM> stand for the values that vary")
+ev = st.dataframe(df[["id", "pattern", "level", "lines", "share", "volume", "first seen", "last seen", "new"]],
+                  hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key="patterns",
+                  row_height=ui.row_height(), height=min(520, 40 + ui.row_height() * len(df)),
+                  column_config={
+                      "pattern": st.column_config.TextColumn("pattern", width="large"),
+                      "share": st.column_config.ProgressColumn("% of lines", format="%.2f %%", min_value=0, max_value=100),
+                      "volume": st.column_config.LineChartColumn("volume over time"),
+                      "lines": st.column_config.NumberColumn("lines", format="%d"),
+                      "new": st.column_config.CheckboxColumn("NEW")})
+sel = ev.selection.rows if ev and getattr(ev, "selection", None) else []
+if sel:
+    r = df.iloc[sel[0]]
+    with st.container(border=True):
+        ui.md(f"<b>{html.escape(r['id'])}</b> · {html.escape(str(r['level']))} · {int(r['lines']):,} lines · first "
+              f"{ui.ts(r['first seen'])} · last {ui.ts(r['last seen'])}" + (" " + ui.chip("NEW", new=True) if r["new"] else "")
+              + f"<div style='margin:6px 0'>{ui.template_html(r['pattern'])}</div>")
+        ui.log_viewer(data.template_lines(r["id"], 5))
+else:
+    st.caption("Click a pattern to see 5 matching raw lines with their line numbers.")

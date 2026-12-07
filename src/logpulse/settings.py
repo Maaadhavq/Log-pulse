@@ -32,6 +32,7 @@ DEFAULTS: dict[str, Any] = {
     "risk": {"high": 70, "medium": 40},
     "llm": {"max_calls_per_run": 10, "timeout_s": 20, "retries": 1},
     "ingest": {"chunk_lines": 100_000, "sniff_lines": 200, "max_line_chars": 20_000},
+    "live": {"interval_s": 15, "max_lines_per_request": 20_000},
 }
 
 
@@ -61,3 +62,8 @@ def db_path() -> Path:
 def artifacts_dir() -> Path:
     """Where findings.json and run traces go. Override with LOGPULSE_ARTIFACTS."""
     return Path(os.environ.get("LOGPULSE_ARTIFACTS") or ROOT / "artifacts")
+
+
+def live_dir() -> Path:
+    """Where logs received over the HTTP API are spooled (python -m logpulse serve). Override with LOGPULSE_LIVE."""
+    return Path(os.environ.get("LOGPULSE_LIVE") or ROOT / "data" / "live")

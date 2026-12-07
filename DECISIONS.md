@@ -52,6 +52,11 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 - 2026-12-07 · Advisor "metric" intent answers from the metric's own numbers (normal, highest, latest), anomalies on it and trends · the slide's example "Why is CPU high?" fell through to a generic overview; on OpenStack the honest answer is that CPU stayed normal · routing it to the generic overview
 - 2026-12-07 · The Day 2 walkthrough traces the incident behind the highest-risk prediction · so the Prediction step and the Advisor's answer cite the same prediction (they disagreed when the most confident incident was picked) · the most confident incident
 - 2026-12-07 · Evidence order follows the signal (latency anomaly → the slow requests first) · A-0002's evidence first showed unrelated image-cache WARN lines · fixed WARN-first order
+- 2026-12-07 · Live mode: logs arrive over HTTP (`POST /api/logs`) into a spool, and the whole pipeline re-runs on everything received every 15 s (micro-batch) · Madhav asked for logs via an API instead of a file path; re-running the tested batch pipeline gives the same numbers as the file run (verified on full OpenStack) and keeps the baseline, sessions and correlation over all history · an incremental streaming rewrite of every detector (days of work, new untested numbers)
+- 2026-12-07 · FastAPI + uvicorn added (Madhav asked for the API); the API binds to 127.0.0.1 by default and needs `X-API-Key` on every POST when `LOGPULSE_API_TOKEN` is set · the web-app endpoints in FRONTEND_HANDOVER §4 now exist · Flask (no request validation, no /docs page)
+- 2026-12-07 · Spool source names are sanitised (no paths) and names containing "label" are refused · a client could otherwise write outside the spool or slip evaluation labels into the analysis · trusting client names
+- 2026-12-07 · `scripts/ship_logs.py` is standard-library only (replay at a set rate, or follow a growing file) · runs on any laptop or server without installing our stack · requiring the full requirements on the sending side
+- 2026-12-07 · duckdb pinned to 2.0.0 · the unchanged 2.0.1 DLL became blocked by Smart App Control mid-session ("An Application Control policy has blocked this file"); 2.0.0 loads, 1.5.2 is blocked too · turning off Smart App Control (a security setting)
 
 ## Lane 2: dashboard + Docker (Kiyo)
 

@@ -96,7 +96,24 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("check", help="robustness checks (unseen logs)")
     c.add_argument("--quick", action="store_true")
 
+    sv = sub.add_parser("serve", help="live mode: HTTP API that receives logs and re-runs the agents on them")
+    sv.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 inside Docker")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.add_argument("--interval", type=float, help="seconds between analyses (default config live.interval_s)")
+    sv.add_argument("--fresh", action="store_true", help="forget logs received before (start a new stream)")
+    sv.add_argument("--db")
+
     args = p.parse_args(argv)
+
+    if args.cmd == "serve":
+        import uvicorn
+
+        from .api import create_app
+
+        app = create_app(db=args.db, interval_s=args.interval, fresh=args.fresh)
+        print(f"LogPulse API on http://{args.host}:{args.port}  (docs: /docs; send logs to POST /api/logs)")
+        uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+        return 0
 
     if args.cmd in ("run", "ingest"):
         from .agents.graph import run_pipeline

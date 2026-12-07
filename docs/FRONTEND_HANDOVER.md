@@ -64,8 +64,8 @@ steps = trace.read_trace()                          # latest run's trace events
 ```
 Rules: always go through `store.try_read_df` / `read_df` (short-lived read-only connections). Never keep a DuckDB connection open, or the pipeline can't publish a new run. Use `plotly` for interactive charts (already installed).
 
-## 4. Option B: a separate web app (React etc.)
-**Tell Madhav first.** It needs an HTTP API in the core (FastAPI + uvicorn are new dependencies, so they need his OK). The endpoints he would add, so you can build against mock JSON today:
+## 4. Option B: a separate web app (React etc.), and live mode
+**The API exists now:** `python -m logpulse serve` (port 8000; interactive docs at http://localhost:8000/docs). Logs come in over HTTP (`POST /api/logs` with `{"source": "nova-api.log", "lines": [...]}` or `{"source": ..., "events": [{ts, level, service, message}]}`, or `POST /api/logs/{source}` with a raw text body). All four agents re-run on everything received every 15 s; `GET /api/status` shows lines received, pending and the latest runs. Feed it with `python scripts/ship_logs.py data/raw/OpenStack --rate 5000` (replay) or `--follow <file>`. The Streamlit dashboard keeps working unchanged in live mode: it reads the same database, which each analysis republishes. In Docker run `python -m logpulse serve --host 0.0.0.0` and publish port 8000. If `LOGPULSE_API_TOKEN` is set, POSTs need the header `X-API-Key`. Endpoints:
 
 | Endpoint | Returns |
 |---|---|
@@ -75,7 +75,8 @@ Rules: always go through `store.try_read_df` / `read_df` (short-lived read-only 
 | `GET /api/templates?limit=15` | top templates |
 | `GET /api/anomalies` | anomaly rows (shape above) |
 | `GET /api/anomalies/{id}` | one anomaly + its evidence lines `[{"file", "line", "text"}]` |
-| `GET /api/incidents`, `GET /api/predictions` | Day 2 rows (empty today) |
+| `GET /api/incidents`, `/api/incidents/{id}`, `GET /api/predictions` | Day 2 rows |
+| `POST /api/logs`, `POST /api/logs/{source}`, `POST /api/analyze`, `GET /api/status` | live mode: send logs, analyse now, stream status |
 | `GET /api/trace` | latest run's trace events |
 | `POST /api/ask` `{"question": "..."}` | the Advisor's answer object |
 

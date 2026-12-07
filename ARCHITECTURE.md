@@ -93,6 +93,16 @@ When a session key exists (OpenStack instance, HDFS block), the agent also judge
 
 ---
 
+### Live mode (logs over an HTTP API)
+```text
+log shipper ──POST /api/logs──► spool (data/live/spool/<source>.log) ──every 15 s, if new lines──► snapshot
+            (scripts/ship_logs.py,                                                                    │
+             any app, curl)                       run_pipeline(snapshot): the same 4 agents + Verifier ◄┘
+                                                                     │ atomic publish
+dashboard / web app ◄── GET /api/anomalies | incidents | predictions | trace, POST /api/ask ◄── data/logpulse.duckdb
+```
+`python -m logpulse serve` (`api.py`, `live.py`). It is a micro-batch: each analysis re-runs the tested batch pipeline on everything received so far, so the baseline, sessions and correlation always see the full history, and the numbers are identical to a file run on the same lines (verified on full OpenStack). One analysis runs at a time; readers keep the previous run until the new one is published.
+
 ## 8. Data contracts and the store rule
 Tables and columns are listed in `CLAUDE.md` §5 and defined in `src/logpulse/schema.py`. The pipeline writes `data/logpulse.tmp.duckdb`, then atomically replaces `data/logpulse.duckdb`, retrying if Windows reports the file as locked. Readers (dashboard, Advisor) call `logpulse.store.read_df(sql)`, which opens a short-lived read-only connection and closes it at once, so a reader never blocks a run.
 

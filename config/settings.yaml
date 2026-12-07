@@ -50,6 +50,10 @@ llm:
   timeout_s: 20
   retries: 1
 
+live:                    # python -m logpulse serve: logs arrive over HTTP
+  interval_s: 15         # re-analyse every 15 s when new lines arrived
+  max_lines_per_request: 20000
+
 ingest:
   chunk_lines: 100000
   sniff_lines: 200

@@ -22,6 +22,7 @@ Bosch BGSW AI Innovation Hackathon · VIT Chennai · Mon 7 to Tue 8 Dec 2026 · 
 | Works end-to-end (verified live) | `run` on any file or folder through LangGraph (4 agents + Verifier); Log Analysis: parsing (7 formats + fallback), Drain3, windows, quietest-slice baseline, D1–D4, fusion, S5 spike classifier, evidence, `findings.json`; Advisor rules answers with traps; `check` 13/13 unseen logs; dashboard stub (Kiyo is replacing it). Verified 7 Dec ~14:30 IST |
 | Accuracy (verified 7 Dec ~17:30 IST, `python -m logpulse eval`) | OpenStack per VM: precision 0.8, recall 1.0, F1 0.889 (4/4 failing VMs, 1 of 2,065 healthy flagged); found 1.1 min **after** the first failing VM started (detection, not early warning). BGL 2k windows: precision 0.67, recall 0.79, F1 0.73 (was 0.44 / 0.09 / 0.14 before the strong-FATAL rule); 31 of 53 anomalies contain alerts. Thunderbird 2k (no alerts): 1 false alarm (was 3), marked needs review. Robustness: `check` = 13/13 unseen runs finish cleanly, chaos folder OK, 5/5 invented LLM numbers rejected |
 | Day 2 end to end (verified 7 Dec ~17:15 IST) | **Done except the frontend and Docker (lane 2) and the runtime LLM (deferred).** Zoom handoff runs (Correlation → Log Analysis → Correlation; full OpenStack: 1 zoom, BGL 2k: 3). Incidents carry context (components, instances, versions, environment, dependencies; "not found" when absent) and a timeline with each anomaly's first log line. Predictions name the risk pattern. Advisor answers metric questions ("Why is CPU high?") and root cause with evidence + action. `out/FINDINGS.md` ends with a one-incident walkthrough (the Day 2 checkpoint answer) |
+| Live mode: logs over an HTTP API (verified 7 Dec ~19:25 IST) | **Done.** `python -m logpulse serve` starts an API (FastAPI, port 8000): log shippers `POST /api/logs` (raw lines or JSON events) and all four agents re-run on everything received every 15 s (micro-batch over a spool in `data/live/`, same pipeline, atomic publish). Results come back over `GET /api/anomalies`, `/api/incidents`, `/api/predictions`, `/api/trace`, `POST /api/ask`. `scripts/ship_logs.py` replays files as a stream or follows a growing file. Full OpenStack streamed over HTTP (207,820 lines in 20.8 s): background run at 70,312 lines (3 anomalies), final run 12.7 s = **same result as the file run** (8 anomalies, 3 incidents, P-001 nova-compute High 73.3) |
 | Works but simulated or mocked (say so in the demo) | No LLM (`LLM_PROVIDER=none`), so every sentence is rules text. Docker files not written or tested yet (lane 2) |
 | Next up | Remaining weaknesses in §14 notes (BGL anomaly precision, no lead time, HDFS 100k eval); zoom handoff; LLM adapter once chosen; dashboard PR from lane 2 |
 
@@ -67,7 +68,7 @@ Working prototype (web or Docker) · multi-agent implementation (**3 to 5 agents
 **Stretch (optional):** root cause analysis with evidence graph · trend forecasting (time to failure) · natural-language query ("What's with your logs?") · interactive dashboard with service health & risk · LLM/agentic framework (LangGraph / CrewAI).
 
 ### Out of scope (do not build)
-Full monitoring platform (Dynatrace, Grafana integration) · live integration with production systems · complex infrastructure (Kubernetes, multi-cluster) · anything that affects other teams or shared infrastructure (so: no multi-GB downloads on venue Wi-Fi, no network scans, no load tests).
+Full monitoring platform (Dynatrace, Grafana integration) · live integration with production systems (our live mode is a local ingest API fed by our own shipper script, not a production hookup) · complex infrastructure (Kubernetes, multi-cluster) · anything that affects other teams or shared infrastructure (so: no multi-GB downloads on venue Wi-Fi, no network scans, no load tests).
 Slide motto: *"Build Responsibly. Experiment Safely. Create Impact."*
 
 ---
@@ -158,7 +159,7 @@ every LLM sentence ─► [Verifier] ─► approved | rules text | "needs human
 ---
 
 ## 6. Stack, layout and commands
-Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · matplotlib (PNG charts) · Streamlit · LangGraph · pydantic · python-dotenv · pyyaml · pytest. No LLM SDK until the provider is chosen. Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
+Python 3.11 · pandas + pyarrow · DuckDB (one file, `data/logpulse.duckdb`) · drain3 · scikit-learn · plotly · matplotlib (PNG charts) · Streamlit · FastAPI + uvicorn (live mode API) · LangGraph · pydantic · python-dotenv · pyyaml · pytest. No LLM SDK until the provider is chosen. Exact versions are pinned in `requirements.txt`; the full freeze is in `requirements.lock`.
 Runtime LLM goes through one wrapper, `src/logpulse/llm.py`: provider and model from `.env`, 20 s timeout, 1 retry, returns rules text on any failure. Don't hard-code model names.
 Some team laptops run Windows: use `pathlib`, keep the run path pure Python (no bash-only steps), and give PowerShell equivalents in the README.
 
@@ -170,10 +171,11 @@ Log-pulse/
 ├── config/            settings.yaml  playbook.yaml
 ├── data/              sample/  unseen/  labels/  raw/ (gitignored)
 ├── docs/              TEAM.md  data-notes.md  robustness.md  demo-script.md  research/
-├── scripts/           get_data.py  check_parser.py
+├── scripts/           get_data.py  check_parser.py  ship_logs.py (sends logs to the API)
 ├── src/logpulse/
 │   ├── __main__.py    # CLI: ingest | analyze | correlate | predict | run | eval | ask | check
 │   ├── schema.py  store.py  settings.py  context.py  trace.py  llm.py  verifier.py  masking.py
+│   ├── api.py  live.py   # live mode: HTTP ingest + read API, spool + background re-analysis
 │   ├── ingest/        formats.py  reader.py  drain.py  fields.py
 │   ├── analysis/      features.py  detectors.py  sequences.py  fusion.py  evidence.py  findings.py
 │   ├── correlate.py  predict.py  recommend.py  evaluate.py  checks.py  explore.py  detect.py
@@ -194,6 +196,8 @@ python -m logpulse run <any file or folder>            # must work on unseen dat
 python -m logpulse check --quick                       # unseen + chaos + grounding, LLM off
 python -m logpulse eval                                # metrics vs labels, when labels exist
 python -m logpulse ask "Why is nova-compute at risk?"  # Advisor from the CLI
+python -m logpulse serve                               # live mode: API on :8000, logs via POST /api/logs (docs at /docs)
+python scripts/ship_logs.py data/raw/OpenStack --rate 5000 --analyze   # stream files into the API
 streamlit run app/dashboard.py
 docker compose up --build                              # dashboard on http://localhost:8501
 ```
@@ -299,6 +303,7 @@ Everyone must be able to explain the whole pipeline in 60 seconds (`ARCHITECTURE
 | 7 Dec 17:30 IST | Thunderbird 2k · OpenStack · 13 unseen logs | false alarms · per-VM scores · anomaly counts | Thunderbird 3 → 1 (a startup-like burst of 97 new message types, needs review) · OpenStack unchanged (0.8 / 1.0 / 0.889; its levels are all real) · unseen total 61 → 35 (OpenSSH 18 → 2, Proxifier 16 → 9, HPC 3 → 1, Mac 10 → 11) | `python -m logpulse check`, `eval` |
 
 | 7 Dec 17:15 IST | Full OpenStack · BGL 2k | Day 2 features | Zoom: OpenStack I-003 refined to its first ERROR line at 16:30:35.360 (150 s windows); BGL 3 incidents zoomed. Accuracy unchanged by the Day 2 additions (OpenStack 0.8 / 1.0 / 0.889; BGL 0.674 / 0.790 / 0.727). Advisor: "Why is CPU high?" → CPU normally 5 %, highest 6.25 %, no anomaly involved it | `python -m logpulse detect data/raw/OpenStack` → `out/FINDINGS.md` (walkthrough section); `python -m logpulse ask "Why is CPU high?"` |
+| 7 Dec 19:25 IST | Full OpenStack sent over HTTP (live mode) | lines streamed · analysis · result vs file run | 207,820 lines in 20.8 s (2,000-line batches) · background run at 70,312 lines 17.4 s, final run 12.7 s · identical: 8 anomalies, 3 incidents, P-001 nova-compute High 73.3 | `python -m logpulse serve` + `python scripts/ship_logs.py <3 OpenStack logs> --rate 10000 --batch 2000 --analyze`; `GET /api/status` |
 
 **Honesty notes on these numbers:** the two rules have no fitted parameter and were written from principle, then measured once. BGL 2k is a development sample (we had seen its aggregate scores, not its per-window labels). The guessed-level rule was motivated by Thunderbird's false alarms, so Thunderbird is no longer "unseen" for that rule.
 

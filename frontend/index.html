@@ -110,6 +110,13 @@
               <i data-lucide="menu"></i>
             </button>
             <select id="dataset-select" class="select" aria-label="Dataset" title="Select dataset to analyse" style="min-width:230px"></select>
+            <select id="workers-select" class="select" aria-label="PLPE Workers" title="Parallel Log Processing Engine worker count" style="min-width:132px">
+              <option value="">Workers: Auto</option>
+              <option value="1">1 worker (Seq)</option>
+              <option value="2">2 workers</option>
+              <option value="4">4 workers</option>
+              <option value="8">8 workers</option>
+            </select>
             <button type="button" class="btn btn-primary" id="run-pipeline-btn" title="Run all four agents on the selected dataset">
               <i data-lucide="play"></i>
               <span>Run pipeline</span>

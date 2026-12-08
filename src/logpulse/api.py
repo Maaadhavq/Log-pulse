@@ -50,6 +50,7 @@ class Question(BaseModel):
 
 class PipelineRunRequest(BaseModel):
     path: str
+    workers: int | None = Field(None, ge=1, le=32)
 
 
 class LineRef(BaseModel):
@@ -95,7 +96,7 @@ def _list_datasets() -> list[dict[str, str]]:
     return out
 
 
-def _start_pipeline_job(path: str) -> str:
+def _start_pipeline_job(path: str, workers: int | None = None) -> str:
     allowed = {str(Path(d["path"]).resolve()) for d in _list_datasets()}
     resolved = str(Path(path).resolve())
     if resolved not in allowed or not Path(resolved).exists():
@@ -104,10 +105,13 @@ def _start_pipeline_job(path: str) -> str:
     log = Path(tempfile.gettempdir()) / f"logpulse-run-{rid}.log"
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src") + os.pathsep + os.environ.get("PYTHONPATH", "")}
     fh = open(log, "w", encoding="utf-8")
-    proc = subprocess.Popen([sys.executable, "-m", "logpulse", "run", resolved, "--run-id", rid], cwd=str(ROOT),
-                            env=env, stdout=fh, stderr=subprocess.STDOUT)
-    _PIPELINE_JOBS[rid] = {"run_id": rid, "status": "running", "path": resolved, "started": time.time(),
-                           "error": None, "seconds": None, "proc": proc, "log": log, "fh": fh}
+    cmd = [sys.executable, "-m", "logpulse", "run", resolved, "--run-id", rid]
+    if workers is not None:
+        cmd.extend(["--workers", str(int(workers))])
+    proc = subprocess.Popen(cmd, cwd=str(ROOT), env=env, stdout=fh, stderr=subprocess.STDOUT)
+    _PIPELINE_JOBS[rid] = {"run_id": rid, "status": "running", "path": resolved, "workers": workers,
+                           "started": time.time(), "error": None, "seconds": None, "proc": proc,
+                           "log": log, "fh": fh}
     return rid
 
 
@@ -359,8 +363,8 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
     # ------------------------------------------------------------------ frontend helpers
     @app.post("/api/pipeline/run", status_code=202, dependencies=[Depends(require_token)])
     def pipeline_run(body: PipelineRunRequest) -> dict:
-        rid = _start_pipeline_job(body.path)
-        return {"run_id": rid, "status": "running", "path": body.path}
+        rid = _start_pipeline_job(body.path, workers=body.workers)
+        return {"run_id": rid, "status": "running", "path": body.path, "workers": body.workers}
 
     @app.get("/api/pipeline/jobs/{job_id}")
     def pipeline_job(job_id: str) -> dict:

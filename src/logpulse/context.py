@@ -19,6 +19,7 @@ class RunContext:
     trace: Trace
     input_path: Path | None = None
     window_s: float | None = None  # --window override
+    workers: int | None = None  # --workers override for PLPE (None = adaptive)
     llm_calls: int = 0
     verifier_rows: list[dict] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)

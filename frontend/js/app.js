@@ -360,15 +360,16 @@ function renderScopeSummary() {
 }
 
 // ---------------- Global Pipeline Runner & Demo Banners ----------------
-async function startPipeline(path) {
+async function startPipeline(path, workers = null) {
   if (!path || state.activeJobId) return;
   const runBtn = document.getElementById("run-pipeline-btn");
   if (runBtn) runBtn.disabled = true;
   try {
-    const job = await api.runPipeline(path);
+    const job = await api.runPipeline(path, workers);
     state.activeJobId = job.run_id;
     state.activeJob = { ...job, trace: [] };
-    toast(`Pipeline started on ${inputLabel(path)}`, "purple");
+    const wLabel = workers ? ` (${workers} worker${Number(workers) > 1 ? "s" : ""})` : " (auto workers)";
+    toast(`Pipeline started on ${inputLabel(path)}${wLabel}`, "purple");
     renderBanners();
     startJobPolling();
   } catch (err) {
@@ -683,7 +684,9 @@ function wireShellEvents() {
   // Run pipeline button
   document.getElementById("run-pipeline-btn")?.addEventListener("click", () => {
     const sel = document.getElementById("dataset-select");
-    if (sel?.value) startPipeline(sel.value);
+    const wSel = document.getElementById("workers-select");
+    const workers = wSel?.value ? Number(wSel.value) : null;
+    if (sel?.value) startPipeline(sel.value, workers);
     else toast("Select a dataset first", "warning");
   });
 

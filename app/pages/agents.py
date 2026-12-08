@@ -1,4 +1,4 @@
-"""Agents (docs/UI-PROMPT.md §3.7): the multi-agent workflow, live while Run pipeline works, then each step's
+"""Agents: the multi-agent workflow, live while Run pipeline works, then each step's
 timing, LLM calls, rows in -> out, outputs, Verifier verdicts and LLM calls from the run trace."""
 from __future__ import annotations
 

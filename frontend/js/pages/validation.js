@@ -125,7 +125,7 @@ export async function mount(root, ctx) {
       return;
     }
 
-    // 2. Unlabeled run: transparently compare detector vote rate & normalized mean score (never fake F1)
+    // 2. Unlabelled run: compare detector vote rate and normalised mean score (no labels, so no F1)
     const ws = state.windowScores || [];
     if (!ws.length) {
       clear(benchHost);
@@ -147,14 +147,14 @@ export async function mount(root, ctx) {
     const rates = [...voteRates, fusedRate];
     const maxRate = Math.max(5, Math.ceil(Math.max(...rates) * 1.2));
 
-    benchCap.textContent = "Unlabeled run: transparent detector vote & flagged rate comparison (no fake F1 scores)";
+    benchCap.textContent = "No labels for this run: detector vote and flagged rates instead of F1";
     renderModelBenchmarkChart(benchHost, {
       names,
       xMax: Math.min(100, maxRate),
       xLabel: "% of windows flagged",
       metrics: [{ name: "Flagged / Voted %", values: rates }],
     });
-    benchNote.textContent = `Because this run has no ground-truth labels, we never fabricate F1 scores — we transparently compare how often each detector voted vs the fused ensemble (${fusedRate.toFixed(1)}% of ${ws.length} windows).`;
+    benchNote.textContent = `Because this run has no ground-truth labels, there is no F1 score; instead we compare how often each detector voted vs the fused ensemble (${fusedRate.toFixed(1)}% of ${ws.length} windows).`;
   };
 
   const renderEvaluation = (stem) => {

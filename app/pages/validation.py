@@ -1,4 +1,4 @@
-"""Validation (docs/UI-PROMPT.md §3.8): accuracy on the known failure, a confusion matrix, S1-S5 and the stress test.
+"""Validation: accuracy on the known failure, a confusion matrix, S1-S5 and the stress test.
 Numbers come from artifacts/eval/<run>.json (python -m logpulse eval) and artifacts/stress/latest.json."""
 from __future__ import annotations
 

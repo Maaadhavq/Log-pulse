@@ -58,7 +58,7 @@ const VAR_RE = /(\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\
 const SIG_RE = /([a-z_0-9]+) (-?[\d.]+(?:e[+-]?\d+)?) vs baseline (-?[\d.]+(?:e[+-]?\d+)?)(?: \(z (-?[\d.]+)\))?/g;
 const TPL_VAR_RE = /(<[^<>\s]{1,12}>)/g;
 
-/** Safe element factory — sets text via textContent to prevent XSS. */
+/** Element factory: text goes through textContent, never innerHTML (no XSS). */
 export function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {

@@ -1,4 +1,4 @@
-"""Explore (docs/UI-PROMPT.md §3.2, Milestone 1): what the logs are, what is in them, which patterns matter."""
+"""Explore (Milestone 1): what the logs are, what is in them, which patterns matter."""
 from __future__ import annotations
 
 import html

@@ -1,4 +1,4 @@
-"""Reusable pieces (docs/UI-PROMPT.md §4): stat tile, status badge, chips, log viewer, Evidence drawer, pipeline.
+"""Reusable pieces: stat tile, status badge, chips, log viewer, Evidence drawer, pipeline.
 
 All log text goes through html.escape before it is put into HTML.
 """

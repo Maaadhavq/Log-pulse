@@ -1,6 +1,6 @@
 # ARCHITECTURE.md: LogPulse "Lean-4 + Verifier"
 
-Chosen on Mon 7 Dec 2026 (Day 1). It replaces the plan to build four candidate architectures and stress-test them: there was no time to build and bench four designs, so this one takes the best-supported part of each. The research behind it (56 repos from earlier BGSW editions, plus our own component tests) is kept in `docs/research/previous-editions-report.md`.
+Chosen on Mon 7 Dec 2026 (Day 1). It replaces the plan to build four candidate architectures and stress-test them: there was no time to build and bench four designs, so this one takes the best-supported part of each. It drew on a review of earlier BGSW hackathon projects and our own component tests.
 
 ---
 

@@ -303,7 +303,7 @@ def write_profile(q, res: dict, w: pd.DataFrame, run: pd.Series, chart_names: li
         md += [f"**{i}. {s['service']}, {s['window_start']} → {s['window_end']}**: {s['n_error']} errors in "
                f"{s['n_logs']:,} lines (error rate {s['error_rate']:.4f} vs baseline {s['baseline']:.4f}, "
                f"z {s['z']:.1f}). Similar error rates in {s['seen_in_baseline']} baseline window(s)"
-               + (" — a recurring pattern, not new." if s["seen_in_baseline"] else " — not seen in the baseline."),
+               + ("; a recurring pattern, not new." if s["seen_in_baseline"] else "; not seen in the baseline."),
                "", _lines_block(s["lines"]), ""]
     late = late_templates(q)
     cut = late[0]["cut"] if late else None

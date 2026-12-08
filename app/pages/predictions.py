@@ -1,4 +1,4 @@
-"""Predictions (docs/UI-PROMPT.md §3.5, Day 2): risk per service, the forecast with its widening band, why, and
+"""Predictions (Day 2): risk per service, the forecast with its widening band, why, and
 what next with Approve / Dismiss (recorded with a timestamp; nothing is ever executed)."""
 from __future__ import annotations
 

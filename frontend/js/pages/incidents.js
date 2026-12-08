@@ -535,19 +535,12 @@ export async function mount(root, ctx) {
     // Left: Evidence Graph + Context
     const graphCol = el("div", { style: { display: "flex", flexDirection: "column", gap: "12px" } });
     graphCol.appendChild(el("div", { class: "section-title" }, [icon("share-2", 16), el("span", { text: "Evidence Graph" })]));
-    graphCol.appendChild(el("div", { class: "section-caption", text: "Services → Anomalies → First Log Lines (left to right). Click any node to open its Evidence Drawer." }));
+    graphCol.appendChild(el("div", { class: "section-caption", text: "Services → anomalies → first log lines. Click a node for its evidence." }));
     graphCol.appendChild(el("div", { class: "evidence-graph-wrap" }, [
       buildEvidenceGraphSvg(inc, tl, orderedServices, (kind, ident) => ctx.openEvidence(kind, ident)),
     ]));
     graphCol.appendChild(el("div", { class: "chart-guide" }, [
-      el("div", {}, [
-        el("strong", { text: "Purpose: " }),
-        "Maps how correlated services, anomalies, and first raw log lines link left-to-right in time order, highlighting the root-cause service.",
-      ]),
-      el("div", {}, [
-        el("strong", { text: "Why it matters: " }),
-        "Traces how a failure propagated across components and lets you click any node to inspect its exact raw log evidence.",
-      ]),
+      el("div", { text: "Follow the arrows to see how the failure spread. The thick ring is the root cause." }),
     ]));
     const ctxRows = Object.entries(cx).map(([k, v]) => ({ field: k, value: typeof v === "string" ? v : JSON.stringify(v) }));
     if (ctxRows.length) {

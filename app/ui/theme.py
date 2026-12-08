@@ -1,4 +1,4 @@
-"""Visual tokens (docs/UI-PROMPT.md §6): one place for colours, type, the Plotly template and the page CSS.
+"""Visual tokens: one place for colours, type, the Plotly template and the page CSS.
 
 The categorical palette is the validated colour-blind-safe reference palette (both modes checked with the dataviz
 validator); status colours are reserved for state and always ship with an icon and a label.

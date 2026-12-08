@@ -1,4 +1,4 @@
-"""Incidents (docs/UI-PROMPT.md §3.4, Day 2): problem cards, root cause -> critical failure -> impact, the evidence
+"""Incidents (Day 2): problem cards, root cause -> critical failure -> impact, the evidence
 graph, a curated timeline (which agent found what) and root cause / evidence / next steps."""
 from __future__ import annotations
 

@@ -566,7 +566,7 @@ def write_report(res: dict, out: Path | None = None) -> Path:
     for r in t:
         md.append(f"| {r['test']} | {r['name']} | {r['target']} | {str(r['result']).replace('|', '/')} | "
                   f"**{r['status']}** |")
-    md += ["", "Notes:", "- T1 targets come from the research report (`docs/research/previous-editions-report.md` §5). "
+    md += ["", "Notes:", "- T1 targets come from published baselines for each dataset (e.g. the PCA baseline F1 0.747 on HDFS). "
            "OpenStack is our development set; BGL 2k a development sample; Thunderbird is no longer fully unseen for "
            "the guessed-level rule (see CLAUDE.md §14).",
            "- T3 scenarios are synthetic: the OpenStack 2k sample repeated into 6 hours, failures injected by "

@@ -17,8 +17,7 @@
       <div class="card">
         <div class="chart-box" id="an-swim-chart"></div>
         <div class="chart-guide">
-          <div><strong>Purpose:</strong> Displays a Services × Time heatmap where cell intensity reflects the maximum fused anomaly score in each window.</div>
-          <div><strong>Why it matters:</strong> Shows at a glance which services went abnormal at the same time and lets you click any cell to inspect its raw log evidence.</div>
+          <div>Darker cells are more anomalous windows. Click a cell to see its log lines.</div>
         </div>
       </div>
     </div>
@@ -41,8 +40,7 @@
         </div>
         <div class="chart-box" id="an-band-chart"></div>
         <div class="chart-guide">
-          <div><strong>Purpose:</strong> Plots a service's live metric (error rate, log volume, latency p95, or RAM %) against its shaded baseline median ± k·MAD normal envelope.</div>
-          <div><strong>Why it matters:</strong> Proves visually how far an anomalous reading departed from the service's own learned normal behavior rather than relying on a hard-coded threshold.</div>
+          <div>The shaded band is this service's normal range, learned from the quietest part of the logs.</div>
         </div>
       </div>
       <div id="an-band-table" style="margin-top:10px"></div>
@@ -57,8 +55,7 @@
         <div class="chart-box" id="an-detector-timeline-chart"></div>
         <div class="section-caption" id="an-detector-timeline-note" style="margin-top:8px"></div>
         <div class="chart-guide">
-          <div><strong>Purpose:</strong> Plots the fused ensemble score over time against the operating threshold alongside each detector family (D1 statistical, D2 pattern novelty, D3 PCA, D4 IsolationForest).</div>
-          <div><strong>Why it matters:</strong> Provides instant explainability: whenever the fused score crosses the threshold, you can see exactly which detector families triggered it.</div>
+          <div>When the combined score crosses the line, the detector rows show which ones fired.</div>
         </div>
       </div>
 
@@ -70,8 +67,7 @@
         <div class="chart-box" id="an-flagged-bar-chart"></div>
         <div class="section-caption" id="an-flagged-bar-note" style="margin-top:8px"></div>
         <div class="chart-guide">
-          <div><strong>Purpose:</strong> Counts how many flagged anomalies (and S5 normal volume spikes) occurred in each time window.</div>
-          <div><strong>Why it matters:</strong> Helps operators distinguish isolated one-off blips from clustered, ongoing incident waves in time.</div>
+          <div>One tall bar is a blip; several bars in a row are an ongoing problem.</div>
         </div>
       </div>
     </div>

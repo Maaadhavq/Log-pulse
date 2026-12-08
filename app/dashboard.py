@@ -1,4 +1,4 @@
-"""LogPulse dashboard: an evidence-first ops console (docs/UI-PROMPT.md). Run: streamlit run app/dashboard.py
+"""LogPulse dashboard: an evidence-first ops console. Run: streamlit run app/dashboard.py
 
 Entry point: page config, theme CSS, the top bar (dataset, time range, Run pipeline, LLM status, theme, projector),
 the filter row that scopes every page, live pipeline progress, the demo banner and keyboard shortcuts.

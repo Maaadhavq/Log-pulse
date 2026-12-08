@@ -1,4 +1,4 @@
-"""Overview (docs/UI-PROMPT.md §3.1): in 5 seconds, is anything wrong, where, how bad, how soon and why."""
+"""Overview: in 5 seconds, is anything wrong, where, how bad, how soon and why."""
 from __future__ import annotations
 
 import html

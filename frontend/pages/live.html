@@ -22,7 +22,7 @@
     <div class="card-header">
       <div>
         <div class="card-title">Live Replay Score Stream</div>
-        <div class="section-caption" id="live-replay-caption">Chronological fused window scores against the operating threshold — click Play Replay to stream units in time order</div>
+        <div class="section-caption" id="live-replay-caption">Chronological fused window scores against the operating threshold: click Play Replay to stream units in time order</div>
       </div>
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn btn-sm btn-cyan" id="live-replay-play">
@@ -37,8 +37,7 @@
     </div>
     <div class="chart-box" id="live-replay-chart"></div>
     <div class="chart-guide">
-      <div><strong>Purpose:</strong> Streams chronological window fused anomaly scores against the operating threshold as logs arrive or replay in time order.</div>
-      <div><strong>Why it matters:</strong> Demonstrates continuous real-time scoring and alerting without future data leakage, letting operators watch incidents trigger live.</div>
+      <div>Scores each window as logs arrive, using only data seen so far.</div>
     </div>
   </div>
 

@@ -325,7 +325,7 @@ export async function mount(root, ctx) {
         const c = realAnoms.filter((a) => a.service === s).length;
         return c > best.c ? { s, c } : best;
       }, { s: svcsRS[0], c: 0 });
-      affectedNote.textContent = `${topSvcAnom.s} accounts for ${topSvcAnom.c} of ${realAnoms.length} flagged anomalies — pinpoint where to inspect first.`;
+      affectedNote.textContent = `${topSvcAnom.s} accounts for ${topSvcAnom.c} of ${realAnoms.length} flagged anomalies, so look there first.`;
     } else {
       affectedBox.replaceWith(emptyState("No flagged anomalies in this range.", "shield-check"));
     }
@@ -339,10 +339,10 @@ export async function mount(root, ctx) {
     const hasErrWarn = rawLevels.some(([k]) => ["ERROR", "FATAL", "WARN", "WARNING"].includes(String(k).toUpperCase()));
     const guessed = Number(state.profile?.profile?.n_levels_guessed || 0);
     sevNote.textContent = guessed
-      ? `${fmtInt(guessed)} lines had no explicit level tag (guessed from words; guessed levels never vote — Drain3 + ML catch failures instead).`
+      ? `${fmtInt(guessed)} lines had no explicit level tag (level guessed from the words; guessed levels never vote).`
       : hasErrWarn
         ? "Original log severity breakdown emitted by services."
-        : "No ERROR/WARN tags in raw logs — LogPulse relies on Drain3 templates and ML detectors rather than keyword grep.";
+        : "No ERROR/WARN lines in these logs, so detection relies on message types and the ML detectors, not keywords.";
   } else {
     sevBox.replaceWith(emptyState("No raw log level statistics recorded.", "pie-chart"));
   }

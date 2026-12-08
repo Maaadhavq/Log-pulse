@@ -143,7 +143,7 @@ export async function mount(root, ctx) {
     const maxErr = Math.max(...errPts.map((p) => p[1]));
     const maxWarn = Math.max(...warnPts.map((p) => p[1]));
     errWarnNote.textContent = maxErr === 0 && maxWarn === 0
-      ? "0% explicit ERROR/WARN tags in this range — confirming why template & ML detectors are essential."
+      ? "No ERROR/WARN lines in this range, so the message-type and ML detectors do the work here."
       : `Peak ERROR rate ${maxErr.toFixed(2)}% · peak WARN rate ${maxWarn.toFixed(2)}%.`;
   } else {
     volBurstHost.replaceWith(emptyState("Too few windows to plot volume bursts.", "activity"));

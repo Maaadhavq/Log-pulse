@@ -1,4 +1,4 @@
-"""Ask LogPulse (docs/UI-PROMPT.md §3.6): chat with the Advisor. Every answer carries citation chips that open the
+"""Ask LogPulse: chat with the Advisor. Every answer carries citation chips that open the
 Evidence drawer, a grounded / rules badge, and the tool calls or rule route behind it."""
 from __future__ import annotations
 

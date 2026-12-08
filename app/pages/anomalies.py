@@ -1,4 +1,4 @@
-"""Anomalies (docs/UI-PROMPT.md §3.3, Milestone 2): swim lanes, metric with its normal band, the anomaly table.
+"""Anomalies (Milestone 2): swim lanes, metric with its normal band, the anomaly table.
 Every row opens the Evidence drawer with the real log lines."""
 from __future__ import annotations
 

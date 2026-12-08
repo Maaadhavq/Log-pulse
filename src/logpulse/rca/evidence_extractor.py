@@ -19,7 +19,10 @@ from typing import Any
 import pandas as pd
 import pyarrow.parquet as pq
 
-from logpulse.common.io import PROCESSED_DIR
+try:  # the older pipeline's artifact folder; LogPulse uses only the stage and field helpers below
+    from logpulse.common.io import PROCESSED_DIR
+except ImportError:
+    PROCESSED_DIR = None
 from logpulse.rca.models import BlockContext, EvidenceItem, SurroundingEvent
 
 RE_BLK = re.compile(r"blk_-?\d+")

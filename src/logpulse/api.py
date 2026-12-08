@@ -438,6 +438,17 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
                 tpl_map = dict(zip(tdf["template_id"], tdf["template"]))
         return jsonable({"has_baseline": True, "fields": out, "templates": tpl_map})
 
+    @app.get("/api/rca/report", include_in_schema=True)
+    def rca_report(format: str = "md") -> Response:
+        """All incidents' diagnoses as one report (Aarthi's RCA exporter): format = md | html | json."""
+        from .rca import report_from_db
+
+        fmt = format if format in ("md", "html", "json") else "md"
+        body = report_from_db(q, fmt)
+        media = {"md": "text/markdown", "html": "text/html", "json": "application/json"}[fmt]
+        headers = {} if fmt == "html" else {"Content-Disposition": f'attachment; filename="logpulse-rca-report.{fmt}"'}
+        return Response(content=body, media_type=f"{media}; charset=utf-8", headers=headers)
+
     @app.get("/api/approvals")
     def get_approvals(run_id: str | None = None) -> list:
         return _read_approvals(run_id)

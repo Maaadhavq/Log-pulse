@@ -19,7 +19,7 @@ import re
 
 import pandas as pd
 
-from . import llm, store
+from . import rca, llm, store
 
 PHRASE = {"max_latency_ms": "slow operations", "p95_latency_ms": "latency rise", "error_rate": "error spike",
           "rate_5xx": "5xx responses", "ram_pct": "memory pressure", "disk_pct": "disk pressure",
@@ -244,6 +244,8 @@ def run(ctx) -> dict:
         context = _context(ctx, members, services, deps)
         context["candidates"] = candidates(members, [keys[i] for i in idx], window)
         context["graph"] = evidence_graph(members, [keys[i] for i in idx])
+        # what KIND of failure, with confidence and prevention measures (Aarthi's RCA rules, rca/)
+        context["diagnosis"], _ = rca.diagnose(ctx, f"I-{n:03d}", members, (ctx.profile or {}).get("formats"))
         ambiguous = len({m["service"] for m in early}) > 1
         if zoom is None and zoom_budget > 0 and (conf < 0.7 or ambiguous):
             zoom_requests.append({"key": key, "incident": f"I-{n:03d}", "services": services,

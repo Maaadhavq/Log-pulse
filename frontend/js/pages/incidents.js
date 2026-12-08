@@ -444,6 +444,58 @@ export async function mount(root, ctx) {
       ]),
     ]));
 
+    // Diagnosis: what KIND of failure (Aarthi's RCA rules, src/logpulse/rca/)
+    const dg = (inc.context || {}).diagnosis;
+    if (dg) {
+      const conf = String(dg.confidence_level || "insufficient");
+      const confNode = conf === "insufficient"
+        ? statusBadge("warning", "insufficient evidence")
+        : chip(`confidence ${conf} · ${Number(dg.confidence_score || 0).toFixed(2)}`);
+      const lineChips = (lines) => el("div", { style: { display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "4px" } },
+        (lines || []).slice(0, 4).map((ref) => chip(ref, { title: "Open this log line", onClick: () => ctx.openEvidence("line", ref) })));
+      const body = [
+        el("div", { style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" } }, [
+          el("strong", { style: { fontSize: "1rem" }, text: dg.primary_root_cause || "Unknown / Insufficient Evidence" }),
+          confNode,
+          chip(`${dg.log_family || "unknown"} rules`),
+        ]),
+      ];
+      const top = (dg.candidates || [])[0];
+      body.push(el("div", { class: "muted", style: { fontSize: "0.86rem", marginTop: "6px" }, text: top ? top.explanation : (dg.summary || "") }));
+      if ((dg.matched_rules || []).length) {
+        body.push(el("div", { class: "rca-eyebrow", style: { marginTop: "10px" }, text: "Rules that matched" }));
+        for (const r of dg.matched_rules) {
+          body.push(el("div", { style: { fontSize: "0.86rem", marginTop: "4px" } }, [
+            el("strong", { text: r.rule }), el("span", { class: "muted", text: ` · ${r.rationale}` }),
+          ]));
+          body.push(lineChips(r.lines));
+        }
+      }
+      if ((dg.prevention || []).length) {
+        body.push(el("div", { class: "rca-eyebrow", style: { marginTop: "10px" }, text: "Prevention (recommendations; a human decides)" }));
+        for (const p of dg.prevention.slice(0, 3)) {
+          body.push(el("div", { style: { fontSize: "0.86rem", marginTop: "6px" } }, [
+            chip(String(p.priority || "").replace("_", " ")), el("strong", { text: ` ${p.title}` }),
+            el("div", { class: "muted", text: p.action }),
+            el("div", { class: "muted", style: { fontSize: "0.8rem" }, text: `Verify: ${p.verification}` }),
+          ]));
+        }
+      }
+      const others = (dg.candidates || []).slice(1);
+      if (others.length) {
+        body.push(el("div", { class: "muted", style: { fontSize: "0.8rem", marginTop: "10px" },
+          text: "Other candidates: " + others.map((c) => `${c.title} (${c.confidence_level} ${Number(c.confidence_score).toFixed(2)})`).join("; ") }));
+      }
+      body.push(el("div", { style: { display: "flex", gap: "12px", marginTop: "10px", fontSize: "0.82rem" } }, [
+        el("a", { href: "../api/rca/report?format=md", text: "Download RCA report (Markdown)" }),
+        el("a", { href: "../api/rca/report?format=html", target: "_blank", text: "Open as HTML" }),
+      ]));
+      detailHost.appendChild(el("div", { class: "card" }, [
+        el("div", { class: "rca-eyebrow", text: "Diagnosis: what kind of failure (Aarthi's RCA rules)" }),
+        el("div", { style: { marginTop: "6px" } }, body),
+      ]));
+    }
+
     // Narrative Disclosure
     if (inc.narrative) {
       const narBody = el("div", { style: { display: "flex", flexDirection: "column", gap: "8px" } }, [

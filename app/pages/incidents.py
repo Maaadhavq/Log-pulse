@@ -144,6 +144,25 @@ with right:
                        "do not log the failure stay invisible.")
     unknown.append("Why it happened in human terms (a deploy, a config change, a traffic surge): logs record what "
                    "the software did, not who changed what.")
+    dg = cx.get("diagnosis") or {}
+    if dg:
+        with ui.card("diagnosis"):
+            conf = str(dg.get("confidence_level") or "insufficient")
+            badge = (ui.badge("warning", "insufficient evidence") if conf == "insufficient"
+                     else ui.chip(f"confidence {conf} · {float(dg.get('confidence_score') or 0):.2f}"))
+            rules = "".join(f"<div class='lp-muted' style='margin:3px 0'>• <b>{html.escape(r['rule'])}</b>: "
+                            f"{html.escape(r['rationale'])} <span class='lp-mono'>"
+                            f"{html.escape(', '.join(r.get('lines', [])[:2]))}</span></div>"
+                            for r in dg.get("matched_rules") or [])
+            prev = "".join(f"<div class='lp-muted' style='margin:3px 0'>• {html.escape(str(p['priority']).replace('_', ' '))}: "
+                           f"<b>{html.escape(p['title'])}</b>. {html.escape(p['action'])}</div>"
+                           for p in (dg.get("prevention") or [])[:2])
+            ui.md("<div class='lp-rca-title'>Diagnosis: what kind of failure (Aarthi's RCA rules)</div>"
+                  f"<b>{html.escape(dg.get('primary_root_cause') or '')}</b> {badge} "
+                  f"{ui.chip(str(dg.get('log_family') or 'unknown') + ' rules')}"
+                  + (f"<div class='lp-rca-title' style='margin-top:8px'>Rules that matched</div>{rules}" if rules else
+                     f"<div class='lp-muted'>{html.escape(dg.get('summary') or '')}</div>")
+                  + (f"<div class='lp-rca-title' style='margin-top:8px'>Prevention</div>{prev}" if prev else ""))
     with ui.card("unknowns"):
         ui.md("<div class='lp-rca-title'>What the evidence can't tell us</div>"
               + "".join(f"<div class='lp-muted' style='margin:3px 0'>• {html.escape(u)}</div>" for u in unknown))

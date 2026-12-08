@@ -126,6 +126,50 @@ def _date_outside(question: str, t0: str | None, t1: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------- intent handlers
+def _big_picture(q, run: dict, facts: dict) -> list[str]:
+    """The whole run in a few sentences: size, services and which are healthy, anomalies, incidents, the highest
+    risk with its moment, and the first recommended action. Every value is also put in `facts` for the Verifier."""
+    svcs = tools.services(q)
+    t0, t1 = tools.time_range(q)
+    per = q("SELECT service, count(*) AS n FROM anomalies WHERE NOT coalesce(is_normal_spike, false) GROUP BY 1 "
+            "ORDER BY n DESC")
+    by_svc = dict(zip(per["service"], per["n"].astype(int))) if not per.empty else {}
+    incs = tools.incidents(q, 50)
+    preds = tools.predictions(q, 1000)
+    best: dict[str, dict] = {}
+    for p in preds:
+        if p["service"] not in best or p["risk_score"] > best[p["service"]]["risk_score"]:
+            best[p["service"]] = p
+    healthy = [x for x in svcs if not by_svc.get(x) and (best.get(x) or {}).get("risk", "L") == "L"]
+    n_anom = sum(by_svc.values())
+    facts.update(services=svcs, time_range=[t0, t1], anomalies_by_service=by_svc, n_anomalies=n_anom,
+                 n_incidents=len(incs), healthy_services=healthy,
+                 incidents=[{k: i.get(k) for k in ("incident_id", "title", "root_cause_candidate", "confidence")}
+                            for i in incs[:2]])
+    out = [f"These logs hold {run.get('n_lines') or 0:,} lines from {len(svcs)} service(s) ({', '.join(svcs)}), "
+           f"{t0} to {t1}, parse rate {_num(100 * float(run.get('parse_rate') or 0), '.1f')} %."]
+    if n_anom:
+        where = (f"all in {next(iter(by_svc))}" if len(by_svc) == 1 else
+                 ", ".join(f"{k} {v}" for k, v in by_svc.items()))
+        out.append(f"{n_anom} anomalies were confirmed ({where}) and grouped into {len(incs)} incident(s).")
+    else:
+        out.append("No anomaly was confirmed by two or more detectors.")
+    if incs:
+        i = incs[0]
+        out.append(f"The clearest incident is {i['incident_id']} ({i.get('title')}): root cause "
+                   f"{i.get('root_cause_candidate')}, confidence {_num(i.get('confidence'), '.2f')}.")
+    if healthy:
+        out.append(f"{', '.join(healthy)} {'is' if len(healthy) == 1 else 'are'} healthy (no anomalies, Low risk).")
+    if preds:
+        p = preds[0]
+        act = (p.get("actions") or [{}])[0]
+        out.append(f"Highest risk: {p['service']}, {RISK.get(p['risk'], p['risk'])} {_num(p['risk_score'], '.0f')} "
+                   f"({(p.get('drivers') or {}).get('label')})."
+                   + (f" First recommended action: {act['action']} (a human approves it)." if act.get("action") else ""))
+        facts["top_prediction"] = p
+    return out
+
+
 def _overview(q, svc, question):
     anoms = tools.top_anomalies(q, svc, 3)
     preds = [p for p in ([tools.get_prediction(q, svc)] if svc else tools.predictions(q, 3)) if p]
@@ -137,11 +181,11 @@ def _overview(q, svc, question):
         text = (f"No anomaly was confirmed by two or more detectors{scope}. I analysed {run.get('n_events') or 0:,} "
                 "events and found nothing that indicates risk right now.")
         return facts, text, [], False
-    parts = []
-    for p in preds[:2]:
+    parts = [] if svc else _big_picture(q, run, facts)
+    for p in (preds[:2] if svc else []):
         parts.append(f"{p['service']} is at {RISK.get(p['risk'], p['risk'])} risk (score "
                      f"{_num(p['risk_score'], '.0f')}, as of {(p.get('drivers') or {}).get('as_of')}).")
-    parts += [_describe(a) for a in anoms]
+    parts += [_describe(a) for a in (anoms if svc else anoms[:2])]
     lines = _evidence(q, anoms[:2])
     facts["evidence"] = lines
     if lines:

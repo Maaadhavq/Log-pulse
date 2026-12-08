@@ -123,3 +123,41 @@ Exclusively added and refined by **Parit Gupta (`Parit-gupta`)** across the HTML
 - **User-Friendly Chart Guides:** Added a styled **Purpose & Why it matters** explanation panel (`.chart-guide`) directly beneath every graph across Overview, Explore, Anomalies, Incidents, Predictions, Live Stream, and Validation, and removed all extraneous/unrequested charts to keep each page focused and clean.
 - **Backend:** Added `GET /api/window-scores` and `risk_weights` / `risk_thresholds` in `GET /api/meta` (`src/logpulse/api.py`).
 - **Tests:** Verified via `pytest tests/test_frontend_api.py` (all static assets, API routes, ES6 imports/exports, HTML DOM IDs, and zero `innerHTML`).
+
+---
+
+## Parallel Log Processing Engine (PLPE) & Worker Pool UI (8 Dec, Parit Gupta — `parit` branch)
+
+Exclusively designed, implemented, tested, and benchmarked by **Parit Gupta (`Parit-gupta`)** inside LogPulse's existing **Log Analysis Agent** (preserving the 4-agent LangGraph architecture and all downstream DuckDB schemas without adding a 5th reasoning agent).
+
+### Architecture & Components (`src/logpulse/ingest/plpe/`)
+```text
+Raw Logs -> Dataset Analyzer -> Chunk Distributor -> Parallel Worker Pool (Parquet + Checkpoints)
+         -> Result Aggregator + Centralized Drain3 (Single-Writer DuckDB)
+         -> Validation & Consistency Layer -> Existing 4-Agent Pipeline
+```
+- **Dataset Analyzer (`analyzer.py`):** Streams metadata + bounded `sniff_lines` (no full-file RAM load), detects format/domain/complexity, selects dynamic workers from `cpu_count()` + `available_memory_mb()` (`src/logpulse/sysinfo.py`), and keeps small datasets (`< 20 MiB` and `< 80,000` lines) on the sequential fast path to avoid Windows `spawn` overhead.
+- **Chunk Distributor (`distributor.py`):** Splits large files by byte range while preserving multiline stack traces (`CONTINUATION_RE`); handles `.gz` and UTF-16 as whole-file chunks.
+- **Parallel Worker Pool (`worker.py`):** `ProcessPoolExecutor` workers execute format parsing (`formats.py`), field/telemetry extraction (`fields.py`), and stateless 7-regex Drain3 masking (`drain.mask_content()`), writing chunk-scoped PyArrow Parquet files and atomic `.done.json` checkpoints. Includes bounded in-flight backpressure (`workers × 2`), per-chunk timeouts, retries, `BrokenProcessPool` worker-crash recovery + pool rebuild, and checkpoint resume.
+- **Result Aggregator + Centralized Drain3 (`aggregator.py`):** Reads worker Parquet chunks in deterministic `(file_index, chunk_id)` order into a single `DrainMiner(pre_masked=True)` and inserts into DuckDB through the single writer (`store.write_session()`), guaranteeing **bit-for-bit identical** template IDs, templates, and downstream anomalies/incidents/predictions.
+- **Validation & Consistency Layer (`validator.py`):** Verifies chunk completeness, DuckDB schema compatibility, row count conservation, zero duplicate `(source_file, line_no)`, non-null timestamps, template referential integrity, and frequency conservation.
+- **Web UI Integration (`frontend/pages/agents.html`, `frontend/js/pages/agents.js`, `frontend/index.html`, `src/logpulse/api.py`):**
+  - Added a topbar **Workers (`Auto / 1 / 2 / 4 / 8`)** selector wired to `POST /api/pipeline/run`.
+  - Added a visual **PLPE Pipeline & Worker Pool** card on the **Agents** page (`#/agents`) displaying the 5-stage timing bar, individual **Worker 1..N** cards (real OS PID, chunk IDs, events parsed, share bar, parse time, throughput), and an expandable Chunk Distribution table.
+- **Technical Doc:** Full architecture, Drain3 strategy comparison, and configuration guide in [docs/PLPE_ARCHITECTURE.md](docs/PLPE_ARCHITECTURE.md).
+
+### Real Benchmark Results (`scripts/benchmark_plpe.py` — Isolated Subprocesses, Windows 11, 12 Logical CPUs)
+*100% identical event counts, Drain3 template counts, and 4-agent outputs verified across all worker counts.*
+
+| Dataset | `w=1` (Seq) | `w=2` | `w=4` | `w=8` | Parse Speedup (`w=4` / `w=8`) | Total Speedup (`w=4` / `w=8`) | Peak CPU (`w=8`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **40k OpenStack (11.35 MB)** | **3.20s** *(auto stays seq)* | 6.65s | 6.90s | 12.65s | 0.57x / 0.33x | 0.46x / 0.25x | 117.5% |
+| **240k Multi-Domain (45.78 MB)** | 17.16s | 21.65s | **16.98s** | 19.39s | **1.50x** / 1.25x | **1.01x** / 0.89x | 255.5% |
+| **480k Multi-Domain (91.56 MB)** | 41.85s | 50.69s | **31.80s** | **30.85s** | **2.02x / 2.18x** | **1.32x / 1.36x** | **371.9%** |
+
+### PLPE Commands & Tests
+```powershell
+python -m logpulse run data/sample --workers 4             # force 4 parallel workers
+python scripts/benchmark_plpe.py                           # sequential vs parallel benchmark (w = 1, 2, 4, 8)
+pytest tests/test_plpe.py tests/test_frontend_api.py -v    # 12/12 PLPE + frontend/API tests
+```

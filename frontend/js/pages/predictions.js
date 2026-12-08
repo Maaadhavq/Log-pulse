@@ -185,6 +185,34 @@ export async function mount(root, ctx) {
       }
     }
 
+    // ML forecast (src/logpulse/forecast.py): learned from each metric's own history, with its backtest record
+    const mlf = d.ml_forecast || [];
+    if (mlf.length) {
+      const fmtN = (v) => (v === null || v === undefined ? "–" : Number(v).toLocaleString(undefined, { maximumFractionDigits: 4 }));
+      const rows = mlf.map((f) => {
+        const label = METRIC_LABEL[f.metric] || f.metric;
+        const bt = f.backtest || {};
+        let text;
+        if (f.status !== "ok") text = `not used: ${f.reason}`;
+        else if (!f.used) text = `reported only: ${f.reason}${bt.improvement_pct !== undefined ? ` (backtest ${bt.improvement_pct}%)` : ""}`;
+        else if (f.already_beyond) text = `already at or above its alarm level ${fmtN(f.alarm)}`;
+        else if (f.crosses) text = `reaches its alarm level ${fmtN(f.alarm)} in about ${f.eta_minutes_low}${f.eta_minutes_high && f.eta_minutes_high !== f.eta_minutes_low ? "–" + f.eta_minutes_high : ""} min`;
+        else text = `stays below its alarm level ${fmtN(f.alarm)} for the next ${f.horizon_minutes} min (now ${fmtN(f.current)})`;
+        const record = f.used ? `${bt.improvement_pct}% lower error than "last value" on ${bt.n_test} held-out windows` : "";
+        return el("div", { style: { fontSize: "0.86rem", marginTop: "6px" } }, [
+          f.used ? statusBadge("good", "used") : chip(f.status === "ok" ? "reported only" : "abstained"),
+          el("strong", { text: ` ${label}: ` }), el("span", { text }),
+          record ? el("div", { class: "muted", style: { fontSize: "0.8rem" }, text: record }) : el("span"),
+        ]);
+      });
+      fcHost.appendChild(el("div", { class: "card", style: { gridColumn: "1 / -1" } }, [
+        el("div", { class: "card-title", text: "ML forecast: gradient boosting learned from each metric's own history" }),
+        ...rows,
+        el("div", { class: "muted", style: { fontSize: "0.78rem", marginTop: "8px" },
+          text: "Trained only on windows before this prediction's moment; used only if it beats 'the value stays where it is' on the held-out second half. Not part of the risk score." }),
+      ]));
+    }
+
     // Why (top 3 factors + explanation)
     clear(whyHost);
     const facs = [...(d.factors || [])].sort((a, b) => Number(b.points || 0) - Number(a.points || 0));

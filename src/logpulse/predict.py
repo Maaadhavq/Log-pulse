@@ -22,7 +22,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from . import llm, recommend, store
+from . import forecast, llm, recommend, store
 
 TREND_METRICS = ["error_rate", "p95_latency_ms", "ram_pct", "disk_pct", "vcpu_pct"]
 # risk patterns named on the slide (error spike, resource saturation, increasing latency) + two more we see
@@ -111,7 +111,7 @@ def _sigs(row) -> set[str]:
     return {x["metric"] for x in json.loads(row.signals or "[]")} | set(json.loads(row.detectors or "[]"))
 
 
-def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts, weights) -> dict:
+def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts, weights, fc=None) -> dict:
     lo = as_of - LOOKBACK * window
     mine = anoms[anoms["service"] == svc]
     recent = mine[(mine["window_start"] > lo) & (mine["window_start"] <= as_of)]
@@ -224,7 +224,7 @@ def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts,
             "eta_minutes_high": round(60 * eta["eta_high_h"], 1) if eta and eta.get("eta_high_h") is not None else None,
             "eta_confidence": eta["confidence"] if eta else None,
             "drivers": {"as_of": str(as_of), "label": label, "risk_patterns": patterns, "factors": factors,
-                        "trends": trends},
+                        "trends": trends, "ml_forecast": fc.for_service(svc, as_of, alarms) if fc else []},
             "actions": actions, "evidence_ids": evidence, "needs_review": review}
 
 
@@ -242,7 +242,7 @@ def _rules_text(p: dict) -> str:
                      f"{a['recovery_time']})" for i, a in enumerate(p["actions"]))
     pat = f" Risk pattern: {', '.join(d['risk_patterns'])}." if d.get("risk_patterns") else ""
     out = f"{p['service']}: {name} risk (score {p['risk_score']:g}) as of {d['as_of']} ({d['label']}).{pat} Why: {why}." \
-          f"{eta} What next: {acts}. We recommend; a human approves every action."
+          f"{eta}{forecast.sentence(d.get('ml_forecast') or [])} What next: {acts}. We recommend; a human approves every action."
     return out + (" Needs human review." if p["needs_review"] else "")
 
 
@@ -264,7 +264,8 @@ def run(ctx) -> dict:
     rcfg = ctx.settings.get("risk") or {}
     HIGH, MEDIUM = float(rcfg.get("high", 70)), float(rcfg.get("medium", 40))
     weights = rcfg.get("weights") or DEFAULT_WEIGHTS
-    preds = [_predict_one(s, t, lab, w, anoms, incs, alarms, prec, window, texts, weights) for s, t, lab in points]
+    fc = forecast.Forecaster(w, window.total_seconds(), ctx.settings)  # ML metric forecaster (forecast.py)
+    preds = [_predict_one(s, t, lab, w, anoms, incs, alarms, prec, window, texts, weights, fc) for s, t, lab in points]
     preds.sort(key=lambda p: (-p["risk_score"], p["drivers"]["as_of"]))
     rows = []
     for n, p in enumerate(preds, start=1):

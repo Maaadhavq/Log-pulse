@@ -149,6 +149,31 @@ else:
         with figs[k], ui.card(f"fc_{k}"):
             st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
 
+# ---------------------------------------------------------------- ML forecast (forecast.py)
+mlf = d.get("ml_forecast") or []
+if mlf:
+    with ui.card("ml_forecast"):
+        lines = []
+        for f in mlf:
+            bt = f.get("backtest") or {}
+            if f.get("status") != "ok":
+                txt = f"not used: {f.get('reason')}"
+            elif not f.get("used"):
+                txt = f"reported only: {f.get('reason')}"
+            elif f.get("crosses"):
+                txt = (f"reaches its alarm level in about {f.get('eta_minutes_low')}–{f.get('eta_minutes_high') or '?'} min"
+                       if not f.get("already_beyond") else "already at or above its alarm level")
+            else:
+                txt = f"stays below its alarm level for the next {f.get('horizon_minutes')} min"
+            rec = (f" · backtest: {bt.get('improvement_pct')} % lower error than 'last value' on {bt.get('n_test')} "
+                   f"held-out windows" if f.get("used") else "")
+            lines.append(f"<div class='lp-muted' style='margin:3px 0'>• <b>{html.escape(ui.METRIC_LABEL.get(f['metric'], f['metric']))}</b>: "
+                         f"{html.escape(txt)}{html.escape(rec)}</div>")
+        ui.md("<div class='lp-rca-title'>ML forecast: gradient boosting learned from each metric's own history</div>"
+              + "".join(lines))
+        ui.note("Trained only on windows before this prediction's moment and used only when it beats 'the value stays "
+                "where it is' on the held-out second half. It is not part of the risk score.")
+
 # ---------------------------------------------------------------- why and what next
 left, right = st.columns([2, 3], gap="large")
 with left:

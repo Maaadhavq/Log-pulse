@@ -73,6 +73,15 @@ llm:                     # LLM_PROVIDER=anthropic in .env turns it on; none = ru
   advisor_max_turns: 4
   advisor_max_tool_calls: 6
 
+forecast:                # ML metric forecaster (src/logpulse/forecast.py); shown next to the linear trend, not in the score
+  enabled: true
+  lags: 6                 # the last 6 windows are the model's input
+  horizon_windows: 12     # how far ahead it rolls forward (12 x 10 min = 2 h on full OpenStack)
+  min_train_windows: 36   # less history before the prediction moment -> it abstains
+  min_test_windows: 20    # backtest needs this many second-half windows
+  min_improvement_pct: 5  # must beat 'the value stays where it is' by this much on the second half to be used
+  max_iter: 80
+
 live:                    # python -m logpulse serve: logs arrive over HTTP
   interval_s: 15         # re-analyse every 15 s when new lines arrived
   max_lines_per_request: 20000

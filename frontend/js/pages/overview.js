@@ -1,4 +1,4 @@
-import { renderOverviewTimeline } from "../charts.js";
+import { renderOverviewTimeline, renderSeverityDoughnut, renderStackedServiceBars } from "../charts.js";
 import {
   clear,
   colorOf,
@@ -274,6 +274,77 @@ export async function mount(root, ctx) {
       ]);
       riskHost.appendChild(card);
     }
+  }
+
+  // ---------------- Risk Distribution, Affected Services & Severity Doughnut ----------------
+  const riskDistBox = root.querySelector("#ov-risk-dist-chart");
+  const riskDistNote = root.querySelector("#ov-risk-dist-note");
+  const affectedBox = root.querySelector("#ov-affected-chart");
+  const affectedNote = root.querySelector("#ov-affected-note");
+  const sevBox = root.querySelector("#ov-severity-chart");
+  const sevNote = root.querySelector("#ov-severity-note");
+
+  const svcsRS = Array.from(new Set([...preds.map((p) => p.service), ...realAnoms.map((a) => a.service)])).sort();
+  if (!svcsRS.length) {
+    riskDistBox.replaceWith(emptyState("No risk ratings in this range.", "bar-chart-2"));
+    affectedBox.replaceWith(emptyState("No anomalies in this range.", "bar-chart-2"));
+  } else {
+    const riskStacks = [
+      { code: "H", name: "High", role: "critical" },
+      { code: "M", name: "Medium", role: "warning" },
+      { code: "L", name: "Low", role: "good" },
+    ].map((lv) => ({
+      name: lv.name,
+      role: lv.role,
+      values: svcsRS.map((s) => preds.filter((p) => p.service === s && p.risk === lv.code).length),
+    })).filter((st) => st.values.some((v) => v > 0));
+
+    if (riskStacks.length) {
+      renderStackedServiceBars(riskDistBox, { services: svcsRS, stacks: riskStacks, unitLabel: "ratings" });
+      const hm = Array.from(new Set(preds.filter((p) => p.risk === "H" || p.risk === "M").map((p) => p.service)));
+      riskDistNote.textContent = hm.length
+        ? `${hm.join(", ")} reached High or Medium risk. Counts reflect calibrated ratings across the run.`
+        : "No service reached Medium or High risk at any rated moment.";
+    } else {
+      riskDistBox.replaceWith(emptyState("No prediction ratings in this range.", "bar-chart-2"));
+    }
+
+    const anomStacks = [
+      { code: "high", name: "Critical", role: "critical" },
+      { code: "medium", name: "Major", role: "serious" },
+      { code: "low", name: "Minor", role: "warning" },
+    ].map((lv) => ({
+      name: lv.name,
+      role: lv.role,
+      values: svcsRS.map((s) => realAnoms.filter((a) => a.service === s && (a.severity || "low") === lv.code).length),
+    })).filter((st) => st.values.some((v) => v > 0));
+
+    if (anomStacks.length) {
+      renderStackedServiceBars(affectedBox, { services: svcsRS, stacks: anomStacks, unitLabel: "anomalies" });
+      const topSvcAnom = svcsRS.reduce((best, s) => {
+        const c = realAnoms.filter((a) => a.service === s).length;
+        return c > best.c ? { s, c } : best;
+      }, { s: svcsRS[0], c: 0 });
+      affectedNote.textContent = `${topSvcAnom.s} accounts for ${topSvcAnom.c} of ${realAnoms.length} flagged anomalies — pinpoint where to inspect first.`;
+    } else {
+      affectedBox.replaceWith(emptyState("No flagged anomalies in this range.", "shield-check"));
+    }
+  }
+
+  const rawLevels = Object.entries(state.profile?.profile?.levels || {})
+    .filter(([, n]) => Number(n) > 0)
+    .sort((a, b) => Number(b[1]) - Number(a[1]));
+  if (rawLevels.length) {
+    renderSeverityDoughnut(sevBox, { levels: rawLevels });
+    const hasErrWarn = rawLevels.some(([k]) => ["ERROR", "FATAL", "WARN", "WARNING"].includes(String(k).toUpperCase()));
+    const guessed = Number(state.profile?.profile?.n_levels_guessed || 0);
+    sevNote.textContent = guessed
+      ? `${fmtInt(guessed)} lines had no explicit level tag (guessed from words; guessed levels never vote — Drain3 + ML catch failures instead).`
+      : hasErrWarn
+        ? "Original log severity breakdown emitted by services."
+        : "No ERROR/WARN tags in raw logs — LogPulse relies on Drain3 templates and ML detectors rather than keyword grep.";
+  } else {
+    sevBox.replaceWith(emptyState("No raw log level statistics recorded.", "pie-chart"));
   }
 
   // ---------------- Timeline Strip ----------------

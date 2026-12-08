@@ -31,11 +31,21 @@
       <div id="pr-detail-head" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"></div>
     </div>
 
+    <div class="section card">
+      <div class="card-header">
+        <div class="card-title" id="pr-breakdown-title">Risk Score Breakdown (Sum of Weighted Factors)</div>
+        <span class="section-caption">Transparent weighted contribution across all 7 risk components</span>
+      </div>
+      <div class="chart-box" id="pr-breakdown-chart" style="min-height:125px"></div>
+      <div id="pr-breakdown-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"></div>
+    </div>
+
     <div class="section">
       <div class="section-header">
-        <div class="section-title"><i data-lucide="trending-up"></i><span>Forecast</span></div>
-        <span class="section-caption">Actual telemetry (solid) · linear forecast (dashed) · widening ±1 s.e. band · failure threshold</span>
+        <div class="section-title"><i data-lucide="trending-up"></i><span>Indicative Forecast (Trend / EWMA)</span></div>
+        <span class="badge badge-warning">Indicative · not validated</span>
       </div>
+      <div class="section-caption" style="margin-bottom:10px" id="pr-forecast-caption">Actual telemetry (solid) · short-term projection (dashed) · confidence band · warning/failure threshold</div>
       <div class="grid grid-2" id="pr-forecasts"></div>
     </div>
 

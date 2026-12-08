@@ -64,6 +64,10 @@ def test_frontend_static_assets_and_api_endpoints():
         assert len(meta["services"]) >= 1
         assert len(meta["datasets"]) >= 1
         assert meta["time_bounds"][0] and meta["time_bounds"][1]
+        assert "risk_weights" in meta and "risk_thresholds" in meta
+
+        ws = c.get("/api/window-scores").json()
+        assert len(ws) > 0 and "d1_score" in ws[0] and "n_votes" in ws[0]
 
         tpl_res = c.get("/api/templates", params={"limit": 100, "offset": 0})
         assert tpl_res.status_code == 200

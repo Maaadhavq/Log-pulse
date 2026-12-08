@@ -40,6 +40,26 @@
       <div id="an-band-table" style="margin-top:10px"></div>
     </div>
 
+    <div class="section grid grid-split-3-2">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Anomaly Score &amp; Detector Family Timeline</div>
+          <span class="section-caption">Fused vote share vs operating threshold + D1 (Stat), D2 (Pattern), D3 (PCA), D4 (IForest)</span>
+        </div>
+        <div class="chart-box" id="an-detector-timeline-chart"></div>
+        <div class="section-caption" id="an-detector-timeline-note" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Flagged Anomalies per Time Window</div>
+          <span class="section-caption">Isolated spikes vs clustered incident waves</span>
+        </div>
+        <div class="chart-box" id="an-flagged-bar-chart"></div>
+        <div class="section-caption" id="an-flagged-bar-note" style="margin-top:8px"></div>
+      </div>
+    </div>
+
     <div class="section">
       <div class="section-header">
         <div class="section-title"><i data-lucide="shield-alert"></i><span>Detected Anomalies</span></div>

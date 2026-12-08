@@ -1,5 +1,11 @@
 import { api } from "../api.js";
-import { renderLevelVolume } from "../charts.js";
+import {
+  renderErrorWarnRateChart,
+  renderLevelVolume,
+  renderTopTemplatesChart,
+  renderUniqueTemplatesChart,
+  renderVolumeBurstChart,
+} from "../charts.js";
 import {
   chip,
   clear,
@@ -97,6 +103,103 @@ export async function mount(root, ctx) {
       `${fmtInt(ke.errors_from_words)} additional lines look like errors from message words only (no explicit level field); shown here but never vote.`;
   }
 
+  // ---------------- Log Volume Over Time (Burst Threshold) & Error/Warn Rate ----------------
+  const volBurstHost = root.querySelector("#ex-vol-burst-chart");
+  const volBurstNote = root.querySelector("#ex-vol-burst-note");
+  const errWarnHost = root.querySelector("#ex-err-warn-chart");
+  const errWarnNote = root.querySelector("#ex-err-warn-note");
+  const burstsCard = root.querySelector("#ex-bursts-card");
+
+  const winAgg = new Map();
+  for (const w of scopedW) {
+    const k = String(w.window_start);
+    const cur = winAgg.get(k) || { n_logs: 0, n_error: 0, n_warn: 0 };
+    cur.n_logs += Number(w.n_logs || 0);
+    cur.n_error += Number(w.n_error || 0);
+    cur.n_warn += Number(w.n_warn || 0);
+    winAgg.set(k, cur);
+  }
+  const aggTimeline = Array.from(winAgg.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([t, v]) => ({ t: fmtTs(t), ...v }));
+
+  if (aggTimeline.length >= 2) {
+    const vols = aggTimeline.map((r) => r.n_logs);
+    const mean = vols.reduce((s, v) => s + v, 0) / vols.length;
+    const variance = vols.reduce((s, v) => s + (v - mean) ** 2, 0) / vols.length;
+    const threshold = mean + 2 * Math.sqrt(variance);
+    const burstCount = vols.filter((v) => v > threshold).length;
+
+    renderVolumeBurstChart(volBurstHost, {
+      points: aggTimeline.map((r) => [r.t, r.n_logs]),
+      mean,
+      threshold,
+    });
+    volBurstNote.textContent = burstCount
+      ? `${burstCount} window(s) crossed the Mean + 2×Std burst threshold (${Math.round(threshold).toLocaleString()} lines).`
+      : `No window crossed the Mean + 2×Std burst threshold (${Math.round(threshold).toLocaleString()} lines).`;
+
+    const errPts = aggTimeline.map((r) => [r.t, Number(((100 * r.n_error) / Math.max(1, r.n_logs)).toFixed(2))]);
+    const warnPts = aggTimeline.map((r) => [r.t, Number(((100 * r.n_warn) / Math.max(1, r.n_logs)).toFixed(2))]);
+    renderErrorWarnRateChart(errWarnHost, { errorPoints: errPts, warnPoints: warnPts });
+    const maxErr = Math.max(...errPts.map((p) => p[1]));
+    const maxWarn = Math.max(...warnPts.map((p) => p[1]));
+    errWarnNote.textContent = maxErr === 0 && maxWarn === 0
+      ? "0% explicit ERROR/WARN tags in this range — confirming why template & ML detectors are essential."
+      : `Peak ERROR rate ${maxErr.toFixed(2)}% · peak WARN rate ${maxWarn.toFixed(2)}%.`;
+  } else {
+    volBurstHost.replaceWith(emptyState("Too few windows to plot volume bursts.", "activity"));
+    errWarnHost.replaceWith(emptyState("Too few windows to plot error/warn rates.", "activity"));
+  }
+
+  // Bursts table (>= 3x service median)
+  clear(burstsCard);
+  burstsCard.appendChild(el("div", { class: "card-title", text: "Bursts: windows with ≥ 3× their service's median volume" }));
+  const bySvcMed = new Map();
+  for (const w of scopedW) {
+    if (Number(w.n_logs || 0) <= 0) continue;
+    if (!bySvcMed.has(w.service)) bySvcMed.set(w.service, []);
+    bySvcMed.get(w.service).push(Number(w.n_logs));
+  }
+  const svcMedians = new Map();
+  for (const [svc, arr] of bySvcMed.entries()) {
+    arr.sort((a, b) => a - b);
+    const mid = Math.floor(arr.length / 2);
+    svcMedians.set(svc, Math.max(1, arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2));
+  }
+  const realAnomsAll = (state.anomalies || []).filter((a) => !a.is_normal_spike);
+  const spikeAnomsAll = (state.anomalies || []).filter((a) => a.is_normal_spike);
+  const verdictForWin = (w) => {
+    const ws = fmtTs(w.window_start);
+    const we = fmtTs(w.window_end);
+    const hit = (list) => list.some((a) => a.service === w.service && fmtTs(a.window_start) < we && fmtTs(a.window_end) > ws);
+    if (hit(realAnomsAll)) return "anomaly";
+    if (hit(spikeAnomsAll)) return "normal spike (S5)";
+    return "not flagged";
+  };
+  const burstRows = scopedW
+    .filter((w) => Number(w.n_logs || 0) > 0)
+    .map((w) => ({ ...w, x_median: Number(w.n_logs) / (svcMedians.get(w.service) || 1), verdict: verdictForWin(w) }))
+    .filter((w) => w.x_median >= 3)
+    .sort((a, b) => b.x_median - a.x_median)
+    .slice(0, 10);
+
+  if (!burstRows.length) {
+    burstsCard.appendChild(el("div", { class: "section-caption", text: "No window reached 3× its service's median volume in this range." }));
+  } else {
+    burstsCard.appendChild(dataTable({
+      columns: [
+        { key: "service", label: "Service" },
+        { key: "window_start", label: "Window", render: (r) => el("span", { class: "mono section-caption", text: fmtTs(r.window_start) }) },
+        { key: "n_logs", label: "Lines", align: "right", render: (r) => fmtInt(r.n_logs) },
+        { key: "x_median", label: "× Median", align: "right", render: (r) => `${r.x_median.toFixed(1)}×` },
+        { key: "error_rate", label: "Error Rate", align: "right", render: (r) => `${(100 * Number(r.error_rate || 0)).toFixed(2)}%` },
+        { key: "verdict", label: "Verdict", render: (r) => chip(r.verdict) },
+      ],
+      rows: burstRows,
+    }));
+  }
+
   // ---------------- Async load: Volume by Level + Templates + Template Series ----------------
   const volChartHost = root.querySelector("#ex-volume-chart");
   const volTableHost = root.querySelector("#ex-volume-table");
@@ -162,15 +265,75 @@ export async function mount(root, ctx) {
       }), { secondary: true }));
     }
 
-    // 2. Patterns Explorer
+    // 2. Top 5 Event Templates Over Time & Unique Message Types
     const allTemplates = tplRes?.data || [];
     const totalLines = Math.max(1, allTemplates.reduce((s, t) => s + Number(t.n || 0), 0));
     const starts = tplSeries?.starts || [];
     const seriesMap = tplSeries?.series || {};
+    const tplTextMap = new Map(allTemplates.map((t) => [t.template_id, t.template || ""]));
     const keepIdx = starts
       .map((s, i) => ({ dt: parseTs(s), i }))
       .filter(({ dt }) => !rangeStart || !rangeEnd || !dt || (dt >= rangeStart && dt <= rangeEnd))
       .map((x) => x.i);
+
+    const nonEmptyIdx = keepIdx.filter((i) => Object.values(seriesMap).some((arr) => (arr[i] || 0) > 0));
+    const top5Host = root.querySelector("#ex-top5-chart");
+    const top5Note = root.querySelector("#ex-top5-note");
+    const uniqHost = root.querySelector("#ex-unique-chart");
+    const uniqNote = root.querySelector("#ex-unique-note");
+    const driftModeGroup = root.querySelector("#ex-drift-mode");
+
+    if (nonEmptyIdx.length < 3) {
+      top5Host.replaceWith(emptyState("Too few active windows to plot template drift.", "waves"));
+      uniqHost.replaceWith(emptyState("Too few active windows to plot unique message types.", "waves"));
+    } else {
+      const xLabels = nonEmptyIdx.map((i) => fmtTs(starts[i]).slice(5, 19));
+      const winTotals = nonEmptyIdx.map((i) => Object.values(seriesMap).reduce((s, arr) => s + (arr[i] || 0), 0));
+      const top5Ids = Object.keys(seriesMap)
+        .sort((a, b) => {
+          const sa = nonEmptyIdx.reduce((acc, i) => acc + (seriesMap[a][i] || 0), 0);
+          const sb = nonEmptyIdx.reduce((acc, i) => acc + (seriesMap[b][i] || 0), 0);
+          return sb - sa;
+        })
+        .slice(0, 5);
+
+      let driftUnit = "pct";
+      const drawTop5 = () => {
+        const asPercent = driftUnit === "pct";
+        const seriesData = top5Ids.map((tid) => ({
+          name: `${tid} ${(tplTextMap.get(tid) || "").slice(0, 26)}`,
+          values: nonEmptyIdx.map((idx, pos) => {
+            const c = seriesMap[tid][idx] || 0;
+            return asPercent ? Number(((100 * c) / Math.max(1, winTotals[pos])).toFixed(2)) : c;
+          }),
+        }));
+        renderTopTemplatesChart(top5Host, { labels: xLabels, seriesData, asPercent });
+      };
+      drawTop5();
+      driftModeGroup?.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-unit]");
+        if (!btn) return;
+        driftUnit = btn.dataset.unit;
+        driftModeGroup.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.unit === driftUnit));
+        drawTop5();
+      });
+
+      const swings = top5Ids.map((tid) => {
+        const pcts = nonEmptyIdx.map((idx, pos) => (100 * (seriesMap[tid][idx] || 0)) / Math.max(1, winTotals[pos]));
+        return { tid, min: Math.min(...pcts), max: Math.max(...pcts), swing: Math.max(...pcts) - Math.min(...pcts) };
+      }).sort((a, b) => b.swing - a.swing);
+      if (swings.length) {
+        top5Note.textContent = `${swings[0].tid} swung most (${swings[0].min.toFixed(0)}% → ${swings[0].max.toFixed(0)}% of lines). Sudden mix shifts are what D3 (PCA) and D4 (IForest) catch.`;
+      }
+
+      const uniqCounts = nonEmptyIdx.map((i) => Object.values(seriesMap).filter((arr) => (arr[i] || 0) > 0).length);
+      renderUniqueTemplatesChart(uniqHost, { labels: xLabels, counts: uniqCounts });
+      const sortedU = [...uniqCounts].sort((a, b) => a - b);
+      const medU = sortedU[Math.floor(sortedU.length / 2)];
+      uniqNote.textContent = `Median ${medU} unique templates/window (peak ${Math.max(...uniqCounts)}). Spikes indicate new code paths like retries, errors, or restarts.`;
+    }
+
+    // 3. Patterns Explorer
     const spanMs = lo && hi ? hi.getTime() - lo.getTime() : 0;
     const newCutoff = lo && spanMs > 0 ? lo.getTime() + 0.6 * spanMs : null;
 

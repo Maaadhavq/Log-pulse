@@ -547,3 +547,621 @@ export function renderBubbleUpChart(container, { title, rows }) {
   });
   return chart;
 }
+
+/** 7. Stacked Horizontal Bars by Service (Overview: Risk Distribution & Affected Services) */
+export function renderStackedServiceBars(container, { services, stacks, unitLabel = "count" }) {
+  const height = Math.max(190, 96 + 38 * services.length);
+  const chart = initChart(container, height);
+  if (!chart) return null;
+  const c = getColors();
+
+  const colorMap = { critical: c.coral, serious: c.orange, warning: c.amber, good: c.lime, cyan: c.cyan, purple: c.purple };
+  const series = stacks.map((st) => ({
+    name: st.name,
+    type: "bar",
+    stack: "total",
+    barMaxWidth: 24,
+    itemStyle: { color: colorMap[st.role] || c.purple, borderColor: c.surface, borderWidth: 1, borderRadius: 2 },
+    data: st.values,
+  }));
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      backgroundColor: c.tooltipBg,
+      borderColor: c.axis,
+      textStyle: { color: c.text },
+    },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 124, right: 20, top: 38, bottom: 28 },
+    xAxis: {
+      type: "value",
+      name: unitLabel,
+      nameLocation: "middle",
+      nameGap: 20,
+      minInterval: 1,
+      splitLine: { lineStyle: { color: c.grid } },
+    },
+    yAxis: {
+      type: "category",
+      inverse: true,
+      data: services,
+      axisLine: { lineStyle: { color: c.axis } },
+    },
+    series,
+  });
+  return chart;
+}
+
+/** 8. Severity Breakdown Doughnut (Overview: Original Logs) */
+export function renderSeverityDoughnut(container, { levels }) {
+  const chart = initChart(container, 250);
+  if (!chart) return null;
+  const c = getColors();
+
+  const colorOfLvl = (lvl) => {
+    const u = String(lvl || "").toUpperCase();
+    if (u === "FATAL") return "#b91c1c";
+    if (u === "ERROR" || u === "ERR") return c.coral;
+    if (u === "WARN" || u === "WARNING") return c.amber;
+    if (u === "INFO" || u === "NOTICE") return c.purple;
+    if (u === "DEBUG") return c.cyan;
+    return c.muted;
+  };
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: {
+      trigger: "item",
+      backgroundColor: c.tooltipBg,
+      borderColor: c.axis,
+      textStyle: { color: c.text },
+      formatter: "{b}: {c} lines ({d}%)",
+    },
+    legend: { orient: "vertical", right: 6, top: "middle", textStyle: { color: c.muted } },
+    series: [
+      {
+        name: "Log Severity",
+        type: "pie",
+        radius: ["52%", "78%"],
+        center: ["38%", "50%"],
+        avoidLabelOverlap: true,
+        itemStyle: { borderColor: c.surface, borderWidth: 2, borderRadius: 4 },
+        label: { show: false },
+        emphasis: { label: { show: true, fontSize: 13, fontWeight: 600, color: c.text } },
+        data: levels.map(([name, value]) => ({
+          name,
+          value,
+          itemStyle: { color: colorOfLvl(name) },
+        })),
+      },
+    ],
+  });
+  return chart;
+}
+
+/** 9. Log Volume Over Time + Dashed Mean + 2xStd Burst Threshold (Explore) */
+export function renderVolumeBurstChart(container, { points, mean, threshold }) {
+  const chart = initChart(container, 260);
+  if (!chart) return null;
+  const c = getColors();
+
+  const burstPts = points.filter(([, y]) => y > threshold);
+  const series = [
+    {
+      name: "Log volume",
+      type: "line",
+      data: points,
+      showSymbol: false,
+      smooth: 0.12,
+      lineStyle: { color: c.purple, width: 2 },
+      areaStyle: { color: c.light ? "rgba(37,125,224,0.10)" : "rgba(51,140,237,0.14)" },
+      markLine: {
+        silent: true,
+        symbol: "none",
+        data: [
+          {
+            yAxis: threshold,
+            lineStyle: { color: c.coral, width: 1.6, type: "dashed" },
+            label: { formatter: `Burst threshold (Mean+2σ: ${Math.round(threshold).toLocaleString()})`, color: c.coral, position: "insideEndTop" },
+          },
+          {
+            yAxis: mean,
+            lineStyle: { color: c.axis, width: 1.2, type: "dotted" },
+            label: { formatter: `Mean: ${Math.round(mean).toLocaleString()}`, color: c.muted, position: "insideStartTop" },
+          },
+        ],
+      },
+    },
+  ];
+  if (burstPts.length) {
+    series.push({
+      name: "Volume burst",
+      type: "scatter",
+      symbol: "circle",
+      symbolSize: 9,
+      itemStyle: { color: c.coral, borderColor: c.surface, borderWidth: 1.5 },
+      data: burstPts,
+    });
+  }
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "axis", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 56, right: 18, top: 38, bottom: 28 },
+    xAxis: { type: "time", axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: { type: "value", splitLine: { lineStyle: { color: c.grid } } },
+    series,
+  });
+  return chart;
+}
+
+/** 10. Error & Warning Rate Over Time (Explore) */
+export function renderErrorWarnRateChart(container, { errorPoints, warnPoints }) {
+  const chart = initChart(container, 260);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: c.tooltipBg,
+      borderColor: c.axis,
+      textStyle: { color: c.text },
+      valueFormatter: (v) => `${Number(v || 0).toFixed(2)}%`,
+    },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 54, right: 18, top: 38, bottom: 28 },
+    xAxis: { type: "time", axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: {
+      type: "value",
+      min: 0,
+      axisLabel: { formatter: "{value}%" },
+      splitLine: { lineStyle: { color: c.grid } },
+    },
+    series: [
+      {
+        name: "ERROR rate %",
+        type: "line",
+        data: errorPoints,
+        showSymbol: false,
+        lineStyle: { color: c.coral, width: 2.2 },
+        areaStyle: { color: c.light ? "rgba(220,60,61,0.08)" : "rgba(220,60,61,0.14)" },
+      },
+      {
+        name: "WARN rate %",
+        type: "line",
+        data: warnPoints,
+        showSymbol: false,
+        lineStyle: { color: c.amber, width: 2 },
+      },
+    ],
+  });
+  return chart;
+}
+
+/** 11. Top 5 Event Templates Over Time (Explore: Template Drift) */
+export function renderTopTemplatesChart(container, { labels, seriesData, asPercent = true }) {
+  const chart = initChart(container, 290);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: c.tooltipBg,
+      borderColor: c.axis,
+      textStyle: { color: c.text },
+      valueFormatter: (v) => (asPercent ? `${Number(v || 0).toFixed(1)}%` : `${Math.round(Number(v || 0)).toLocaleString()} lines`),
+    },
+    legend: { bottom: 0, left: 0, type: "scroll", textStyle: { color: c.muted, fontSize: 11 } },
+    grid: { left: 54, right: 16, top: 18, bottom: 52 },
+    xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: {
+      type: "value",
+      min: 0,
+      axisLabel: { formatter: asPercent ? "{value}%" : "{value}" },
+      splitLine: { lineStyle: { color: c.grid } },
+    },
+    series: seriesData.map((s, idx) => ({
+      name: s.name,
+      type: "line",
+      data: s.values,
+      showSymbol: false,
+      smooth: 0.15,
+      lineStyle: { color: c.series[idx % c.series.length], width: 2 },
+    })),
+  });
+  return chart;
+}
+
+/** 12. Unique Message Types per Window (Explore) */
+export function renderUniqueTemplatesChart(container, { labels, counts }) {
+  const chart = initChart(container, 290);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "axis", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    grid: { left: 48, right: 16, top: 20, bottom: 38 },
+    xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: { type: "value", min: 0, splitLine: { lineStyle: { color: c.grid } } },
+    series: [
+      {
+        name: "Unique templates",
+        type: "line",
+        data: counts,
+        showSymbol: false,
+        lineStyle: { color: c.cyan, width: 2 },
+        areaStyle: { color: c.light ? "rgba(0,184,148,0.10)" : "rgba(0,168,136,0.16)" },
+      },
+    ],
+  });
+  return chart;
+}
+
+/** 13. Anomaly Score & Detector Family Timeline D1-D4 + Operating Threshold (Anomalies) */
+export function renderDetectorTimelineChart(container, { rows }) {
+  const chart = initChart(container, 320);
+  if (!chart) return null;
+  const c = getColors();
+
+  const labels = rows.map((r) => fmtTs(r.window_start).slice(5, 19));
+  const norm = (vals) => {
+    const mx = Math.max(1e-9, ...vals.map((v) => Math.abs(Number(v || 0))));
+    return vals.map((v) => Number((Math.abs(Number(v || 0)) / mx).toFixed(3)));
+  };
+
+  const d1 = norm(rows.map((r) => r.d1_score));
+  const d2 = norm(rows.map((r) => r.d2_score));
+  const d3 = norm(rows.map((r) => r.d3_score));
+  const d4 = norm(rows.map((r) => r.d4_score));
+  const fused = rows.map((r) => Number((Number(r.n_votes || 0) / 4).toFixed(3)));
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: {
+      trigger: "axis",
+      backgroundColor: c.tooltipBg,
+      borderColor: c.axis,
+      textStyle: { color: c.text },
+      formatter: (params) => {
+        if (!params?.length) return "";
+        const idx = params[0].dataIndex;
+        const r = rows[idx];
+        const box = document.createElement("div");
+        const h = document.createElement("strong");
+        h.textContent = `${r.service} · ${fmtTs(r.window_start)}`;
+        box.appendChild(h);
+        const lines = [
+          `Votes: ${r.n_votes || 0}/4 ${r.is_anomaly ? "(ANOMALY)" : "(normal)"}`,
+          `D1 z-score: ${Number(r.d1_score || 0).toFixed(2)} ${r.d1_fired ? "✓ voted" : ""}`,
+          `D2 new/rare tpl: ${Number(r.d2_score || 0).toFixed(2)} ${r.d2_fired ? "✓ voted" : ""}`,
+          `D3 PCA error: ${Number(r.d3_score || 0).toFixed(2)} ${r.d3_fired ? "✓ voted" : ""}`,
+          `D4 IForest: ${Number(r.d4_score || 0).toFixed(2)} ${r.d4_fired ? "✓ voted" : ""}`,
+        ];
+        for (const t of lines) {
+          const d = document.createElement("div");
+          d.textContent = t;
+          box.appendChild(d);
+        }
+        return box;
+      },
+    },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 52, right: 20, top: 40, bottom: 32 },
+    xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: {
+      type: "value",
+      min: 0,
+      max: 1.05,
+      name: "normalized (0–1)",
+      nameLocation: "middle",
+      nameGap: 36,
+      splitLine: { lineStyle: { color: c.grid } },
+    },
+    series: [
+      {
+        name: "Fused vote share",
+        type: "line",
+        data: fused,
+        showSymbol: false,
+        lineStyle: { color: c.coral, width: 2.5 },
+        markLine: {
+          silent: true,
+          symbol: "none",
+          data: [{
+            yAxis: 0.5,
+            lineStyle: { color: c.coral, width: 1.4, type: "dashed" },
+            label: { formatter: "Operating threshold (2/4 votes)", color: c.coral, position: "insideEndTop" },
+          }],
+        },
+      },
+      { name: "D1 z-score (Stat)", type: "line", data: d1, showSymbol: false, lineStyle: { color: c.series[0], width: 1.6 } },
+      { name: "D2 new template (Pattern)", type: "line", data: d2, showSymbol: false, lineStyle: { color: c.series[1], width: 1.6 } },
+      { name: "D3 PCA (ML)", type: "line", data: d3, showSymbol: false, lineStyle: { color: c.series[2], width: 1.6 } },
+      { name: "D4 IForest (ML)", type: "line", data: d4, showSymbol: false, lineStyle: { color: c.series[3], width: 1.6 } },
+    ],
+  });
+  return chart;
+}
+
+/** 14. Flagged Anomalies per Time Window (Anomalies) */
+export function renderFlaggedPerWindowChart(container, { labels, realCounts, spikeCounts }) {
+  const chart = initChart(container, 220);
+  if (!chart) return null;
+  const c = getColors();
+
+  const series = [
+    {
+      name: "Flagged anomalies",
+      type: "bar",
+      stack: "a",
+      barMaxWidth: 26,
+      itemStyle: { color: c.coral, borderRadius: [3, 3, 0, 0] },
+      data: realCounts,
+    },
+  ];
+  if (spikeCounts.some((v) => v > 0)) {
+    series.push({
+      name: "Normal spikes (S5)",
+      type: "bar",
+      stack: "a",
+      barMaxWidth: 26,
+      itemStyle: { color: c.amber, borderRadius: [3, 3, 0, 0] },
+      data: spikeCounts,
+    });
+  }
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 44, right: 16, top: 36, bottom: 28 },
+    xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: c.grid } } },
+    series,
+  });
+  return chart;
+}
+
+/** 15. 7-Part Weighted Risk Breakdown Stacked Horizontal Bar (Predictions) */
+export function renderRiskBreakdownBar(container, { parts, thresholds }) {
+  const chart = initChart(container, 130);
+  if (!chart) return null;
+  const c = getColors();
+
+  const active = parts.filter((p) => p.points > 0);
+  const series = active.map((p, idx) => ({
+    name: `${p.name} (${p.points.toFixed(1)}/${p.weight})`,
+    type: "bar",
+    stack: "risk",
+    barWidth: 32,
+    itemStyle: { color: c.series[p.colorIdx % c.series.length], borderColor: c.surface, borderWidth: 1.5, borderRadius: 2 },
+    label: {
+      show: p.points >= 8,
+      position: "inside",
+      formatter: `${p.name} ${Math.round(p.points)}`,
+      color: "#0b0b0b",
+      fontSize: 11,
+      fontWeight: 600,
+    },
+    data: [Number(p.points.toFixed(1))],
+    markLine: idx === 0
+      ? {
+          silent: true,
+          symbol: "none",
+          data: [
+            { xAxis: thresholds.medium, lineStyle: { color: c.amber, type: "dotted", width: 1.4 }, label: { formatter: `Medium ≥ ${thresholds.medium}`, color: c.muted } },
+            { xAxis: thresholds.high, lineStyle: { color: c.coral, type: "dotted", width: 1.4 }, label: { formatter: `High ≥ ${thresholds.high}`, color: c.coral } },
+          ],
+        }
+      : undefined,
+  }));
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "item", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    grid: { left: 14, right: 18, top: 34, bottom: 26 },
+    xAxis: { type: "value", min: 0, max: 100, interval: 10, splitLine: { lineStyle: { color: c.grid } } },
+    yAxis: { type: "category", data: ["score"], show: false },
+    series: series.length
+      ? series
+      : [{
+          name: "No active risk factors",
+          type: "bar",
+          data: [0],
+          markLine: {
+            silent: true,
+            symbol: "none",
+            data: [
+              { xAxis: thresholds.medium, lineStyle: { color: c.amber, type: "dotted", width: 1.4 }, label: { formatter: `Medium ≥ ${thresholds.medium}`, color: c.muted } },
+              { xAxis: thresholds.high, lineStyle: { color: c.coral, type: "dotted", width: 1.4 }, label: { formatter: `High ≥ ${thresholds.high}`, color: c.coral } },
+            ],
+          },
+        }],
+  });
+  return chart;
+}
+
+/** 16. Indicative EWMA Forecast with Confidence Band (Predictions fallback when no linear ramp) */
+export function renderIndicativeEwmaChart(container, { metricLabel, actualPoints, forecastPoints, bandLow, bandSpan, threshold }) {
+  const chart = initChart(container, 275);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "axis", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 56, right: 18, top: 38, bottom: 28 },
+    xAxis: { type: "time", axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: { type: "value", min: 0, splitLine: { lineStyle: { color: c.grid } } },
+    series: [
+      { name: "Confidence band", type: "line", data: bandLow, lineStyle: { opacity: 0 }, symbol: "none", stack: "ewma", silent: true },
+      {
+        name: "Confidence band",
+        type: "line",
+        data: bandSpan,
+        lineStyle: { opacity: 0 },
+        symbol: "none",
+        stack: "ewma",
+        areaStyle: { color: c.light ? "rgba(37,125,224,0.12)" : "rgba(51,140,237,0.16)" },
+        silent: true,
+      },
+      { name: `Actual ${metricLabel}`, type: "line", data: actualPoints, showSymbol: false, lineStyle: { color: c.cyan, width: 2 } },
+      {
+        name: "Indicative EWMA projection",
+        type: "line",
+        data: forecastPoints,
+        showSymbol: false,
+        lineStyle: { color: c.purple, width: 2, type: "dashed" },
+        markLine: threshold !== null && threshold !== undefined
+          ? {
+              silent: true,
+              symbol: "none",
+              lineStyle: { color: c.coral, width: 1.5, type: "dotted" },
+              label: { formatter: "warning threshold", color: c.coral, position: "insideStartTop" },
+              data: [{ yAxis: threshold }],
+            }
+          : undefined,
+      },
+    ],
+  });
+  return chart;
+}
+
+/** 17. Live Replay Streaming Score Chart (Live Stream) */
+export function renderLiveReplayChart(container, { labels, scores, anomalies }) {
+  const chart = initChart(container, 260);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    animationDurationUpdate: 180,
+    tooltip: { trigger: "axis", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 50, right: 18, top: 38, bottom: 30 },
+    xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
+    yAxis: { type: "value", min: 0, max: 1.05, splitLine: { lineStyle: { color: c.grid } } },
+    series: [
+      {
+        name: "Fused window score",
+        type: "line",
+        data: scores,
+        showSymbol: false,
+        lineStyle: { color: c.purple, width: 2 },
+        areaStyle: { color: c.light ? "rgba(37,125,224,0.09)" : "rgba(51,140,237,0.14)" },
+        markLine: {
+          silent: true,
+          symbol: "none",
+          data: [{
+            yAxis: 0.5,
+            lineStyle: { color: c.coral, width: 1.4, type: "dashed" },
+            label: { formatter: "Alert threshold (2/4 votes)", color: c.coral, position: "insideEndTop" },
+          }],
+        },
+      },
+      {
+        name: "Flagged alert",
+        type: "scatter",
+        symbol: "diamond",
+        symbolSize: 11,
+        itemStyle: { color: c.coral, borderColor: c.surface, borderWidth: 1.5 },
+        data: anomalies,
+      },
+    ],
+  });
+  return chart;
+}
+
+/** 18. Model / Detector Comparison Benchmark Chart (Validation) */
+export function renderModelBenchmarkChart(container, { names, metrics, xMax = 1.0, xLabel = "score" }) {
+  const height = Math.max(190, 96 + 44 * names.length);
+  const chart = initChart(container, height);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 138, right: 22, top: 38, bottom: 30 },
+    xAxis: {
+      type: "value",
+      min: 0,
+      max: xMax,
+      name: xLabel,
+      nameLocation: "middle",
+      nameGap: 20,
+      splitLine: { lineStyle: { color: c.grid } },
+    },
+    yAxis: { type: "category", inverse: true, data: names, axisLine: { lineStyle: { color: c.axis } } },
+    series: metrics.map((m, idx) => ({
+      name: m.name,
+      type: "bar",
+      barMaxWidth: 18,
+      itemStyle: { color: c.series[idx % c.series.length], borderRadius: [0, 3, 3, 0] },
+      data: m.values,
+    })),
+  });
+  return chart;
+}
+
+/** 19. Flagged vs Labelled in 8 Time Slices (Validation) */
+export function renderTimeSlicesChart(container, { slices, unit = "windows" }) {
+  const chart = initChart(container, 260);
+  if (!chart) return null;
+  const c = getColors();
+
+  chart.setOption({
+    backgroundColor: "transparent",
+    textStyle: baseTextStyle(c),
+    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
+    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
+    grid: { left: 48, right: 16, top: 38, bottom: 34 },
+    xAxis: {
+      type: "category",
+      name: "time slice (1 = start of logs)",
+      nameLocation: "middle",
+      nameGap: 22,
+      data: slices.map((s) => String(s.slice)),
+      axisLine: { lineStyle: { color: c.axis } },
+    },
+    yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: c.grid } } },
+    series: [
+      {
+        name: `Labelled failing ${unit}`,
+        type: "bar",
+        itemStyle: { color: c.axis, borderRadius: [3, 3, 0, 0] },
+        data: slices.map((s) => s.labelled || 0),
+      },
+      {
+        name: "Flagged by LogPulse",
+        type: "bar",
+        itemStyle: { color: c.purple, borderRadius: [3, 3, 0, 0] },
+        data: slices.map((s) => s.flagged || 0),
+      },
+    ],
+  });
+  return chart;
+}

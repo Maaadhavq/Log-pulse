@@ -38,6 +38,30 @@
 
     <div class="section">
       <div class="section-header">
+        <div class="section-title"><i data-lucide="pie-chart"></i><span>Where Risk &amp; Severity Sit</span></div>
+        <span class="section-caption">Risk distribution across services, affected components, and original log severity breakdown</span>
+      </div>
+      <div class="grid grid-3">
+        <div class="card">
+          <div class="card-title">Risk Distribution by Service</div>
+          <div class="chart-box" id="ov-risk-dist-chart"></div>
+          <div class="section-caption" id="ov-risk-dist-note" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Affected Services &amp; Components</div>
+          <div class="chart-box" id="ov-affected-chart"></div>
+          <div class="section-caption" id="ov-affected-note" style="margin-top:8px"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Severity Breakdown (Original Logs)</div>
+          <div class="chart-box" id="ov-severity-chart"></div>
+          <div class="section-caption" id="ov-severity-note" style="margin-top:8px"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
         <div class="section-title"><i data-lucide="line-chart"></i><span>Anomaly Timeline</span></div>
         <span class="section-caption">Log volume per window with severity markers · use the brush tool to set global time range, click any marker for evidence</span>
       </div>

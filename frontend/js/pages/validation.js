@@ -1,4 +1,5 @@
 import { api } from "../api.js";
+import { renderModelBenchmarkChart, renderTimeSlicesChart } from "../charts.js";
 import {
   chip,
   clear,
@@ -82,6 +83,9 @@ export async function mount(root, ctx) {
   const evalBtn = root.querySelector("#val-eval-btn");
   const evalSel = root.querySelector("#val-eval-select");
   const evalHost = root.querySelector("#val-eval-host");
+  const benchHost = root.querySelector("#val-bench-chart");
+  const benchCap = root.querySelector("#val-bench-caption");
+  const benchNote = root.querySelector("#val-bench-note");
   const scenHost = root.querySelector("#val-scenarios-host");
   const scenCap = root.querySelector("#val-scen-caption");
   const stressCounts = root.querySelector("#val-stress-counts");
@@ -93,9 +97,70 @@ export async function mount(root, ctx) {
 
   let valData = { evals: [], stress: {} };
 
+  const renderBenchmark = (selectedEval) => {
+    // 1. Prefer real labelled detector_benchmark if present on the selected evaluation
+    const labelledBench =
+      (selectedEval?.line_labels || []).find((ln) => ln.detector_benchmark)?.detector_benchmark ||
+      (selectedEval?.session_labels || []).find((s) => s.detector_benchmark)?.detector_benchmark;
+
+    if (labelledBench && Object.keys(labelledBench).length) {
+      const names = Object.keys(labelledBench);
+      benchCap.textContent = "Labelled evaluation: F1, Precision, and Recall per detector vs LogPulse fused ensemble";
+      renderModelBenchmarkChart(benchHost, {
+        names,
+        xMax: 1.0,
+        xLabel: "score (0–1)",
+        metrics: [
+          { name: "F1", values: names.map((n) => Number((labelledBench[n].f1 || 0).toFixed(3))) },
+          { name: "Precision", values: names.map((n) => Number((labelledBench[n].precision || 0).toFixed(3))) },
+          { name: "Recall", values: names.map((n) => Number((labelledBench[n].recall || 0).toFixed(3))) },
+        ],
+      });
+      const fused = labelledBench["fused (LogPulse)"];
+      const alone = Object.entries(labelledBench).filter(([k]) => k !== "fused (LogPulse)");
+      const best = alone.sort((a, b) => (b[1].f1 || 0) - (a[1].f1 || 0))[0];
+      benchNote.textContent = fused && best
+        ? `Fused ensemble F1 = ${Number(fused.f1 || 0).toFixed(3)} vs best single detector ${best[0]} (F1 = ${Number(best[1].f1 || 0).toFixed(3)}).`
+        : "Each detector evaluated individually against ground-truth labels alongside the fused rule.";
+      return;
+    }
+
+    // 2. Unlabeled run: transparently compare detector vote rate & normalized mean score (never fake F1)
+    const ws = state.windowScores || [];
+    if (!ws.length) {
+      clear(benchHost);
+      benchHost.appendChild(emptyState("Run the pipeline or evaluate a labelled dataset to populate the detector comparison benchmark.", "bar-chart-2"));
+      benchNote.textContent = "";
+      return;
+    }
+
+    const total = Math.max(1, ws.length);
+    const dets = [
+      { key: "d1", name: "D1 z-score (Stat)" },
+      { key: "d2", name: "D2 new template (Pattern)" },
+      { key: "d3", name: "D3 PCA (ML)" },
+      { key: "d4", name: "D4 IForest (ML)" },
+    ];
+    const voteRates = dets.map((d) => Number(((100 * ws.filter((r) => r[`${d.key}_fired`]).length) / total).toFixed(2)));
+    const fusedRate = Number(((100 * ws.filter((r) => r.is_anomaly).length) / total).toFixed(2));
+    const names = [...dets.map((d) => d.name), "Fused ensemble (LogPulse)"];
+    const rates = [...voteRates, fusedRate];
+    const maxRate = Math.max(5, Math.ceil(Math.max(...rates) * 1.2));
+
+    benchCap.textContent = "Unlabeled run: transparent detector vote & flagged rate comparison (no fake F1 scores)";
+    renderModelBenchmarkChart(benchHost, {
+      names,
+      xMax: Math.min(100, maxRate),
+      xLabel: "% of windows flagged",
+      metrics: [{ name: "Flagged / Voted %", values: rates }],
+    });
+    benchNote.textContent = `Because this run has no ground-truth labels, we never fabricate F1 scores — we transparently compare how often each detector voted vs the fused ensemble (${fusedRate.toFixed(1)}% of ${ws.length} windows).`;
+  };
+
   const renderEvaluation = (stem) => {
     clear(evalHost);
     const e = (valData.evals || []).find((x) => x.stem === stem) || valData.evals?.[0];
+    renderBenchmark(e);
     if (!e) {
       evalHost.appendChild(emptyState(
         'No saved evaluations yet. Run the pipeline on a labelled dataset (e.g. OpenStack full), then click "Evaluate Current Run" or run `python -m logpulse eval`.',
@@ -127,6 +192,15 @@ export async function mount(root, ctx) {
         el("div", { class: "section-caption", text: `${s.labelled_in_data} labelled failures among ${fmtInt(s.sessions)} sessions` }),
         buildConfusionMatrix(m.tp || 0, m.fp || 0, m.fn || 0, tn, "sessions"),
       ]));
+      if (s.time_slices?.length) {
+        const slCard = el("div", { class: "card" }, [
+          el("div", { class: "card-title", text: "Flagged vs Labelled Sessions in 8 Time Slices" }),
+        ]);
+        const slChart = el("div", { class: "chart-box" });
+        slCard.appendChild(slChart);
+        evalHost.appendChild(slCard);
+        renderTimeSlicesChart(slChart, { slices: s.time_slices, unit: "sessions" });
+      }
     }
 
     for (const ln of e.line_labels || []) {
@@ -142,6 +216,15 @@ export async function mount(root, ctx) {
         }),
         buildConfusionMatrix(wl.tp || 0, wl.fp || 0, wl.fn || 0, tn, "windows"),
       ]));
+      if (ln.time_slices?.length) {
+        const slCard = el("div", { class: "card" }, [
+          el("div", { class: "card-title", text: "Flagged vs Labelled Windows in 8 Time Slices" }),
+        ]);
+        const slChart = el("div", { class: "chart-box" });
+        slCard.appendChild(slChart);
+        evalHost.appendChild(slCard);
+        renderTimeSlicesChart(slChart, { slices: ln.time_slices, unit: "windows" });
+      }
     }
 
     if (!renderedAny) {

@@ -47,6 +47,7 @@ const state = {
   meta: null,
   profile: {},
   windows: [],
+  windowScores: [],
   anomalies: [],
   incidents: [],
   predictions: [],
@@ -192,9 +193,10 @@ async function reloadRunData({ rerender = true } = {}) {
     state.meta = meta;
     const rid = meta?.run?.run_id;
     if (rid) {
-      const [profile, windows, anomRes, incidents, predictions, trace] = await Promise.all([
+      const [profile, windows, windowScores, anomRes, incidents, predictions, trace] = await Promise.all([
         api.profile().catch(() => ({})),
         api.windows({ limit: 8000 }).catch(() => []),
+        api.windowScores({ limit: 8000 }).catch(() => []),
         api.anomalies({ limit: 5000, includeNormal: true }).catch(() => ({ data: [] })),
         api.incidents({ limit: 200 }).catch(() => []),
         api.predictions({ limit: 200 }).catch(() => []),
@@ -202,6 +204,7 @@ async function reloadRunData({ rerender = true } = {}) {
       ]);
       state.profile = profile || {};
       state.windows = windows || [];
+      state.windowScores = windowScores || [];
       state.anomalies = anomRes?.data || [];
       state.incidents = incidents || [];
       state.predictions = predictions || [];
@@ -209,6 +212,7 @@ async function reloadRunData({ rerender = true } = {}) {
     } else {
       state.profile = {};
       state.windows = [];
+      state.windowScores = [];
       state.anomalies = [];
       state.incidents = [];
       state.predictions = [];

@@ -1,4 +1,5 @@
 import { api } from "../api.js";
+import { renderLiveReplayChart } from "../charts.js";
 import {
   clear,
   dataTable,
@@ -16,6 +17,7 @@ import {
 export async function mount(root, ctx) {
   const ac = new AbortController();
   let timer = null;
+  let replayTimer = null;
   let lastAnalyzedTotal = null;
 
   const errHost = root.querySelector("#live-error");
@@ -28,6 +30,95 @@ export async function mount(root, ctx) {
   const linesInput = root.querySelector("#live-lines-input");
   const sendBtn = root.querySelector("#live-send-btn");
   const feedback = root.querySelector("#live-send-feedback");
+  const replayHost = root.querySelector("#live-replay-chart");
+  const replayCap = root.querySelector("#live-replay-caption");
+  const playBtn = root.querySelector("#live-replay-play");
+  const resetBtn = root.querySelector("#live-replay-reset");
+
+  // ---------------- Live Replay Score Stream ----------------
+  let replayRows = [];
+  let replayCursor = 0;
+
+  const buildReplayRows = () => {
+    const ws = [...(ctx.state.windowScores || [])]
+      .sort((a, b) => String(a.window_start).localeCompare(String(b.window_start)));
+    if (ws.length) {
+      // Aggregate max vote share per timestamp across services
+      const byTs = new Map();
+      for (const r of ws) {
+        const k = fmtTs(r.window_start).slice(5, 19);
+        const score = Number((Number(r.n_votes || 0) / 4).toFixed(3));
+        const prev = byTs.get(k);
+        if (!prev || score > prev.score || (r.is_anomaly && !prev.is_anomaly)) {
+          byTs.set(k, { label: k, score, is_anomaly: Boolean(r.is_anomaly), service: r.service });
+        }
+      }
+      return Array.from(byTs.values());
+    }
+    return [];
+  };
+
+  const drawReplay = (limitCount) => {
+    replayRows = buildReplayRows();
+    if (!replayRows.length) {
+      clear(replayHost);
+      replayHost.appendChild(emptyState("No scored windows yet. Run the pipeline or send logs and click Analyse Now to stream scores.", "radio"));
+      replayCap.textContent = "Waiting for analysed windows to replay.";
+      return;
+    }
+    const n = Math.max(1, Math.min(limitCount ?? replayRows.length, replayRows.length));
+    const slice = replayRows.slice(0, n);
+    const labels = slice.map((r) => r.label);
+    const scores = slice.map((r) => r.score);
+    const alerts = slice
+      .map((r, i) => (r.is_anomaly ? [i, r.score] : null))
+      .filter(Boolean);
+    renderLiveReplayChart(replayHost, { labels, scores, anomalies: alerts });
+    const alertCount = alerts.length;
+    replayCap.textContent = `Showing ${n} / ${replayRows.length} chronological time windows · ${alertCount} flagged alert(s) crossing operating threshold`;
+  };
+
+  const stopReplay = () => {
+    if (replayTimer) {
+      clearInterval(replayTimer);
+      replayTimer = null;
+    }
+    playBtn.querySelector("span").textContent = "Play Replay";
+  };
+
+  playBtn.addEventListener("click", () => {
+    if (replayTimer) {
+      stopReplay();
+      return;
+    }
+    replayRows = buildReplayRows();
+    if (!replayRows.length) {
+      toast("No windows available to replay yet", "warning");
+      return;
+    }
+    if (replayCursor >= replayRows.length || replayCursor === 0) replayCursor = 1;
+    playBtn.querySelector("span").textContent = "Pause Replay";
+    drawReplay(replayCursor);
+    replayTimer = setInterval(() => {
+      replayCursor += Math.max(1, Math.ceil(replayRows.length / 60));
+      if (replayCursor >= replayRows.length) {
+        replayCursor = replayRows.length;
+        drawReplay(replayCursor);
+        stopReplay();
+        toast("Chronological replay finished", "good");
+      } else {
+        drawReplay(replayCursor);
+      }
+    }, 220);
+  });
+
+  resetBtn.addEventListener("click", () => {
+    stopReplay();
+    replayCursor = 0;
+    drawReplay(replayRows.length);
+  });
+
+  drawReplay();
 
   const pollStatus = async () => {
     try {
@@ -86,7 +177,8 @@ export async function mount(root, ctx) {
 
       // If a background live analysis completed new lines, refresh global state silently
       if (lastAnalyzedTotal !== null && Number(s.analyzed_lines || 0) > lastAnalyzedTotal) {
-        ctx.reloadRunData({ rerender: false });
+        await ctx.reloadRunData({ rerender: false });
+        if (!replayTimer) drawReplay();
       }
       lastAnalyzedTotal = Number(s.analyzed_lines || 0);
       refreshIcons(root);
@@ -110,6 +202,8 @@ export async function mount(root, ctx) {
       if (res.analyzed) {
         toast(`Analysed ${fmtInt(res.run?.lines_analyzed)} lines (${res.run?.status || "ok"})`, "good");
         await ctx.reloadRunData({ rerender: false });
+        stopReplay();
+        drawReplay();
       } else {
         toast("Nothing new to analyse yet", "warning");
       }
@@ -150,5 +244,6 @@ export async function mount(root, ctx) {
   return () => {
     ac.abort();
     if (timer) clearInterval(timer);
+    stopReplay();
   };
 }

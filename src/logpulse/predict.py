@@ -38,6 +38,13 @@ DEFAULT_WEIGHTS = {k: {"weight": v, "why": ""} for k, v in {"recent_anomalies": 
 LOOKBACK = 6
 HIGH, MEDIUM = 70, 40  # overwritten from config risk.high / risk.medium in run()
 MAD_K = 1.4826
+PCT_METRICS = {"ram_pct", "disk_pct", "vcpu_pct"}
+
+
+def overcommitted(metric: str, normal: float) -> bool:
+    """A resource % whose normal value is already above 100 measures allocation with overcommit (e.g. virtual disks
+    claimed beyond the physical disk), not a resource filling up: it has no meaningful limit to count down to."""
+    return metric in PCT_METRICS and normal > 100.0
 
 
 def _alarm_levels(w: pd.DataFrame, cfg: dict) -> dict:
@@ -49,6 +56,8 @@ def _alarm_levels(w: pd.DataFrame, cfg: dict) -> dict:
             if len(b) < 3:
                 continue
             med = float(b.median())
+            if overcommitted(m, med):
+                continue
             scale = max(MAD_K * float((b - med).abs().median()), FLOORS.get(m, max(1.0, 0.05 * abs(med))))
             out[(svc, m)] = {"baseline": med, "alarm": max(med + thr * scale, float(b.quantile(0.995)))}
     return out

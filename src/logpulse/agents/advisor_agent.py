@@ -298,6 +298,9 @@ def _metric(q, svc, question):
         normal = f"normally {_num(float(base.median()))}" if len(base) else "no normal-period value"
         parts.append(f"{label} for {s}: {normal}, highest {_num(float(top['v']))} at {top['window_start']}, "
                      f"latest {_num(float(last['v']))}.")
+        if len(base) and col.endswith("_pct") and float(base.median()) > 100:
+            parts.append(f"Above 100 % means more is allocated than physically exists (overcommitted), so it has no "
+                         f"limit to run out against and is not used for time-to-failure.")
     anoms = [a for a in tools.top_anomalies(q, svc, 50)
              if any(isinstance(sg, dict) and sg.get("metric") in names for sg in (a.get("signals") or []))]
     if anoms:

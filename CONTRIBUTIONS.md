@@ -5,7 +5,7 @@ Anyone can check it with those commands. As of 8 Dec 2026: Madhav 66 commits, Pa
 
 ## Madhav: architecture, all four agents, integration
 
-Author of every commit to the core pipeline (`src/logpulse/`, apart from `rca/` and the frontend helper endpoints in `api.py`):
+Author of every commit to the core pipeline (`src/logpulse/`, apart from `rca/`):
 
 - Architecture: the four agents plus the Verifier, and the LangGraph workflow with the zoom handoff
 - **Log Analysis Agent:** parsing for 7 formats plus a fallback, Drain3 templates, windows and sessions, the baseline, detectors D1–D5, fusion, the normal-spike check, evidence
@@ -40,7 +40,7 @@ It is the part of the system that names the kind of failure (for example "Abnorm
 
 Five commits on `main`:
 
-- `80e99c1`: the HTML/CSS/JS web UI (`frontend/`), now the main UI at `/ui`. It also added helper endpoints for the UI in `api.py` (+340 lines) and their tests (`tests/test_frontend_api.py`)
+- `80e99c1`: the HTML/CSS/JS web UI (`frontend/`), now the main UI at `/ui`, including the small data routes the page reads (in `api.py`, on top of the existing API)
 - `8764540`, `d31136d`: 11 analytics graphs across the UI pages, with a short guide under each
 - `7f2ad84`, `10c3c4e`: README edits
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 import streamlit as st
 
 from logpulse.analysis.detectors import D1_METRICS, MAD_K
@@ -145,6 +146,62 @@ if svc and met and not w.empty:
         with band_card.expander("Table view"):
             st.dataframe(sw[["window_start", "window_end", met, "in_baseline"]], hide_index=True, width="stretch",
                          row_height=ui.row_height())
+
+# ---------------------------------------------------------------- detector scores over time
+ws = data.window_scores(rid)
+if svc and not ws.empty:
+    st.subheader("Detector scores over time")
+    det_card = ui.card("detectors")
+    t0r, t1r = data.selected_range(rid)
+    sws = ws[ws["service"] == svc]
+    if t0r is not None:
+        sws = sws[(sws["window_end"] >= t0r) & (sws["window_start"] <= t1r)]
+    if sws.empty:
+        ui.empty(f"No windows for {svc} in this range.")
+    else:
+        sws = sws.sort_values("window_start").copy()
+        fmt = "%m-%d %H:%M"
+        sws["x"] = sws["window_start"].dt.strftime(fmt)
+        if sws["x"].duplicated().any():
+            sws["x"] = sws["window_start"].dt.strftime(fmt + ":%S")
+        names = [("d1", "D1 z-score (|z|)"), ("d2", "D2 new / rare messages"), ("d3", "D3 PCA error"),
+                 ("d4", "D4 IsolationForest")]
+        fig = make_subplots(rows=5, cols=1, shared_xaxes=True, vertical_spacing=0.035,
+                            subplot_titles=[n for _, n in names] + ["detectors voting"])
+        for k, (col, name) in enumerate(names, start=1):
+            fig.add_scatter(x=sws["x"], y=sws[f"{col}_score"], mode="lines", row=k, col=1,
+                            line=dict(color=t["series"][0], width=1.5), name=name, showlegend=False,
+                            hovertemplate="%{y:.3g}<extra>" + name + "</extra>")
+            fired = sws[sws[f"{col}_fired"].fillna(False).astype(bool)]
+            if not fired.empty:
+                fig.add_scatter(x=fired["x"], y=fired[f"{col}_score"], mode="markers", row=k, col=1,
+                                marker=dict(color=theme.STATUS["serious"][0], size=7, symbol="triangle-up",
+                                            line=dict(color=t["surface"], width=1)),
+                                name="voted", showlegend=(k == 1), legendgroup="voted",
+                                hovertemplate="voted · %{y:.3g}<extra>" + name + "</extra>")
+        an = sws[sws["is_anomaly"].fillna(False).astype(bool)]
+        fig.add_bar(x=sws["x"], y=sws["n_votes"], row=5, col=1, marker_color=t["axis"], showlegend=False,
+                    hovertemplate="%{y} voting<extra></extra>")
+        if not an.empty:
+            fig.add_bar(x=an["x"], y=an["n_votes"], row=5, col=1, name="anomaly window",
+                        marker_color=theme.STATUS["critical"][0], hovertemplate="anomaly · %{y} voting<extra></extra>")
+        theme.plotly_layout(fig, height=560, title=f"{svc}: every detector's score per window (windows with logs only)",
+                            unified=False)
+        fig.update_layout(barmode="overlay", bargap=0.1, margin=dict(t=70),
+                          legend=dict(x=1, xanchor="right", y=1.06, yanchor="bottom"))
+        step = max(1, len(sws) // 8)
+        fig.update_xaxes(type="category", tickmode="array", tickvals=list(sws["x"].iloc[::step]), tickangle=0)
+        fig.update_yaxes(dtick=1, rangemode="tozero", row=5, col=1)
+        for ann in fig.layout.annotations:
+            ann.update(font=dict(size=12, color=t["ink2"]), x=0, xanchor="left")
+        det_card.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+        votes_by = {n.split()[0]: int(sws[f"{c}_fired"].fillna(False).astype(bool).sum()) for c, n in names}
+        busiest = max(votes_by, key=votes_by.get)
+        ui.note(f"Across {len(sws)} windows of {svc}, {busiest} voted most often ({votes_by[busiest]} times; "
+                + ", ".join(f"{k} {v}" for k, v in votes_by.items() if k != busiest)
+                + f"). {len(an)} window(s) were flagged (red), because at least two detectors agreed or one signal was "
+                  "very strong; one detector spiking alone is not enough. Per-VM or per-block anomalies are scored "
+                  "separately and are not in this chart.", det_card)
 
 # ---------------------------------------------------------------- the anomaly table
 st.subheader("Anomalies")

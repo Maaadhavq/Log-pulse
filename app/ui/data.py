@@ -57,6 +57,12 @@ def windows(rid: str) -> pd.DataFrame:
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
+def window_scores(rid: str) -> pd.DataFrame:
+    """Every detector's score per service x window (empty for runs made before the table existed)."""
+    return q("SELECT * FROM window_scores ORDER BY service, window_start")
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
 def anomalies(rid: str) -> list[dict]:
     return tools.top_anomalies(rq, None, 100_000, include_normal=True)
 

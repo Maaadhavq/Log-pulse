@@ -50,6 +50,12 @@ TABLES: dict[str, list[tuple[str, str]]] = {
         ("signals", "VARCHAR"), ("is_normal_spike", "BOOLEAN"), ("reason", "VARCHAR"),
         ("needs_review", "BOOLEAN"), ("evidence_line_nos", "VARCHAR"), ("top_templates", "VARCHAR"),
     ],
+    "window_scores": [  # every detector's score per service x window (charts: detector scores over time)
+        ("service", "VARCHAR"), ("window_start", "TIMESTAMP"), ("window_end", "TIMESTAMP"),
+        ("d1_score", "DOUBLE"), ("d1_fired", "BOOLEAN"), ("d2_score", "DOUBLE"), ("d2_fired", "BOOLEAN"),
+        ("d3_score", "DOUBLE"), ("d3_fired", "BOOLEAN"), ("d4_score", "DOUBLE"), ("d4_fired", "BOOLEAN"),
+        ("n_votes", "INTEGER"), ("is_anomaly", "BOOLEAN"),
+    ],
     "incidents": [
         ("incident_id", "VARCHAR"), ("start_ts", "TIMESTAMP"), ("end_ts", "TIMESTAMP"), ("services", "VARCHAR"),
         ("anomaly_ids", "VARCHAR"), ("root_cause_candidate", "VARCHAR"), ("confidence", "DOUBLE"),

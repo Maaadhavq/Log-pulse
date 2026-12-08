@@ -116,6 +116,9 @@ html, body, [data-testid="stAppViewContainer"] {{ font-size:{base}px; }}
   color: var(--lp-ink2); font-size:{base - 2}px; margin: 0 4px 4px 0; white-space:nowrap; }}
 .lp-chip-new {{ border-color: var(--lp-accent); color: var(--lp-accent); font-weight:600; }}
 .lp-muted {{ color: var(--lp-ink2); font-size:{base - 1}px; }}
+.lp-note {{ color: var(--lp-ink2); font-size:{base - 1}px; border-left: 3px solid var(--lp-accent);
+  padding: 2px 0 2px 10px; margin: 4px 0 2px 0; }}
+.lp-note b {{ color: var(--lp-ink); font-weight: 600; }}
 .lp-mono, .lp-log {{ font-family: {MONO}; }}
 .lp-log {{ background: var(--lp-surface); border:1px solid var(--lp-border); border-radius:8px; padding:6px 0;
   font-size:{base - 2}px; overflow-x:auto; }}

@@ -4,18 +4,22 @@ This document summarizes each team member's primary ownership, supporting contri
 
 ---
 
-## Madhav — Log Analysis Agent
+## Madhav — System Architecture, Core Multi-Agent Pipeline & Infrastructure
 
-**Primary ownership:** Log Analysis Agent
+**Primary ownership:** System Architecture, LangGraph Orchestration, Log Analysis Agent, Core Agent Implementations, API/Live Mode, Deployment, and Evaluation
 
 ### Responsibilities and contributions
-- Raw log ingestion and parsing across supported log formats.
-- Drain3 template mining and log-template generation.
-- Feature engineering and telemetry extraction.
-- Adaptive baseline generation.
-- Anomaly detection and evidence generation.
-- Log-analysis evaluation, testing, and stress testing.
-- Integration of log-analysis outputs with the downstream LogPulse workflow.
+- Architecture and the LangGraph workflow that connects the four agents (including the zoom handoff).
+- **Log Analysis Agent:** raw log ingestion and parsing for 7 formats with a fallback for unknown ones, Drain3 template mining, windows and sessions, feature engineering and telemetry extraction, adaptive baselines, anomaly detectors `D1–D5` and their fusion, the normal-spike check, and evidence generation.
+- **Correlation Agent:** incidents, dependency order learned from shared IDs, root-cause candidates, evidence graph, and next steps.
+- **Prediction Agent:** risk scoring, trends and time to threshold, precursors, playbook, and the backtested ML forecaster.
+- **Advisor Agent & Ask chatbot:** read-only tools and cited answers.
+- **Deterministic Verifier and masking:** verifying generated numbers/IDs against computed facts and masking sensitive identifiers.
+- **LLM integration:** local Qwen through Ollama, Gemini, and Claude with deterministic rules fallback.
+- **FastAPI backend and Live mode:** log ingestion, analysis endpoints, Ask, RCA report, serving the UI, and live micro-batch streaming.
+- **Streamlit dashboard** (`app/`).
+- **Docker and Render deployment.**
+- **Evaluation, testing, failure-scenario injection (`S1–S5`), and stress testing (`T1–T12`).**
 
 ---
 

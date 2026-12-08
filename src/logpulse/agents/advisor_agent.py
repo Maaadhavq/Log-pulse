@@ -476,7 +476,7 @@ def answer_with(q, question: str, ctx=None) -> dict:
     facts, text, citations, needs = HANDLERS[intent](q, svc, question)
     if needs and "needs human review" not in text.lower():
         text += " Needs human review."
-    if intent == "open" and ctx is None and llm.provider() == "anthropic":
+    if intent == "open" and ctx is None and llm.provider() in ("anthropic", "ollama"):
         # a question no rule handles: Claude looks it up with read-only tools; the Verifier checks every value
         res = llm.tool_answer(question, text, tools.LLM_TOOLS, lambda name, args: tools.run_llm_tool(q, name, args))
         if res:

@@ -74,3 +74,17 @@ def test_ollama_reply_is_verified_and_think_block_dropped(monkeypatch):
     assert seen[0]["body"]["model"] == "qwen3:8b" and seen[0]["body"]["think"] is False
     monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
     assert llm.explain("advisor_answer", FACTS, RULES).text == RULES  # Ollama not running -> rules text
+
+
+def test_ollama_tool_loop_calls_tools_then_verifies(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    replies = iter([
+        {"message": {"content": "", "tool_calls": [{"function": {"name": "get_anomaly", "arguments": {"anomaly_id": "A-0005"}}}]}},
+        {"message": {"content": "A-0005 took 51.6 s against a normal 20.5 s."}},
+    ])
+    monkeypatch.setattr(httpx, "post", lambda url, json=None, timeout=None, **k: httpx.Response(
+        200, request=httpx.Request("POST", url), json=next(replies)))
+    calls = []
+    res = llm.tool_answer("how slow was it?", "rules text", [{"name": "get_anomaly", "description": "d",
+                          "input_schema": {"type": "object"}}], lambda n, a: calls.append((n, a)) or FACTS)
+    assert calls == [("get_anomaly", {"anomaly_id": "A-0005"})] and "51.6" in res["text"] and res["tools"][0]["tool"] == "get_anomaly"

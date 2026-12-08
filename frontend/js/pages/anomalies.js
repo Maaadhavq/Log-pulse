@@ -1,4 +1,9 @@
-import { renderNormalBandChart, renderSwimLanes } from "../charts.js";
+import {
+  renderDetectorTimelineChart,
+  renderFlaggedPerWindowChart,
+  renderNormalBandChart,
+  renderSwimLanes,
+} from "../charts.js";
 import {
   chip,
   clear,
@@ -241,9 +246,43 @@ export async function mount(root, ctx) {
     refreshIcons(bandTable);
   };
 
+  const drawDetectorTimeline = () => {
+    const detHost = root.querySelector("#an-detector-timeline-chart");
+    const detNote = root.querySelector("#an-detector-timeline-note");
+    const [r0, r1] = ctx.getRange();
+    const ws = (state.windowScores || []).filter((r) => {
+      if (selectedSvc && r.service !== selectedSvc) return false;
+      if (r0 && r1) {
+        const s = parseTs(r.window_start);
+        const e = parseTs(r.window_end || r.window_start);
+        if (e && e < r0) return false;
+        if (s && s > r1) return false;
+      }
+      return true;
+    }).sort((a, b) => String(a.window_start).localeCompare(String(b.window_start)));
+
+    if (!ws.length) {
+      clear(detHost);
+      detHost.appendChild(emptyState("No per-window detector scores available for this run yet. Re-run the pipeline to populate D1–D4 scores.", "activity"));
+      detNote.textContent = "";
+      return;
+    }
+    renderDetectorTimelineChart(detHost, { rows: ws });
+    const votesBy = {
+      D1: ws.filter((r) => r.d1_fired).length,
+      D2: ws.filter((r) => r.d2_fired).length,
+      D3: ws.filter((r) => r.d3_fired).length,
+      D4: ws.filter((r) => r.d4_fired).length,
+    };
+    const flaggedN = ws.filter((r) => r.is_anomaly).length;
+    const busiest = Object.entries(votesBy).sort((a, b) => b[1] - a[1])[0];
+    detNote.textContent = `Across ${ws.length} windows of ${selectedSvc}, ${busiest[0]} voted most often (${busiest[1]}×; D1:${votesBy.D1}, D2:${votesBy.D2}, D3:${votesBy.D3}, D4:${votesBy.D4}). ${flaggedN} window(s) crossed the ensemble threshold.`;
+  };
+
   svcSelect.addEventListener("change", () => {
     selectedSvc = svcSelect.value;
     drawNormalBand();
+    drawDetectorTimeline();
   });
   metGroup.addEventListener("click", (ev) => {
     const btn = ev.target.closest("button[data-metric]");
@@ -253,6 +292,38 @@ export async function mount(root, ctx) {
     drawNormalBand();
   });
   drawNormalBand();
+  drawDetectorTimeline();
+
+  // ---------------- 2b. Flagged Anomalies per Time Window ----------------
+  const flagHost = root.querySelector("#an-flagged-bar-chart");
+  const flagNote = root.querySelector("#an-flagged-bar-note");
+  const bucketMap = new Map();
+  for (const w of scopedW) {
+    const k = fmtTs(w.window_start).slice(5, 16);
+    if (!bucketMap.has(k)) bucketMap.set(k, { real: 0, spike: 0 });
+  }
+  for (const a of allScoped) {
+    const k = fmtTs(a.window_start).slice(5, 16);
+    const cur = bucketMap.get(k) || { real: 0, spike: 0 };
+    if (a.is_normal_spike) cur.spike += 1;
+    else cur.real += 1;
+    bucketMap.set(k, cur);
+  }
+  const flagEntries = Array.from(bucketMap.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const activeFlagEntries = flagEntries.filter(([, v]) => v.real > 0 || v.spike > 0);
+  if (!activeFlagEntries.length) {
+    clear(flagHost);
+    flagHost.appendChild(emptyState("No anomalies flagged in any window within this range.", "bar-chart-2"));
+    flagNote.textContent = "";
+  } else {
+    renderFlaggedPerWindowChart(flagHost, {
+      labels: flagEntries.map(([k]) => k),
+      realCounts: flagEntries.map(([, v]) => v.real),
+      spikeCounts: flagEntries.map(([, v]) => v.spike),
+    });
+    const peak = activeFlagEntries.reduce((b, x) => ((x[1].real + x[1].spike) > (b[1].real + b[1].spike) ? x : b), activeFlagEntries[0]);
+    flagNote.textContent = `${realAnoms.length} flagged anomal${realAnoms.length === 1 ? "y" : "ies"} across ${activeFlagEntries.length} active time bucket(s); peak bucket ${peak[0]} (${peak[1].real} flagged).`;
+  }
 
   // ---------------- 3. Anomaly Table ----------------
   let mode = "real";

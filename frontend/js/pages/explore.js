@@ -1,5 +1,10 @@
 import { api } from "../api.js";
-import { renderLevelVolume } from "../charts.js";
+import {
+  renderErrorWarnRateChart,
+  renderLevelVolume,
+  renderTopTemplatesChart,
+  renderVolumeBurstChart,
+} from "../charts.js";
 import {
   chip,
   clear,
@@ -97,6 +102,54 @@ export async function mount(root, ctx) {
       `${fmtInt(ke.errors_from_words)} additional lines look like errors from message words only (no explicit level field); shown here but never vote.`;
   }
 
+  // ---------------- Log Volume Over Time (Burst Threshold) & Error/Warn Rate ----------------
+  const volBurstHost = root.querySelector("#ex-vol-burst-chart");
+  const volBurstNote = root.querySelector("#ex-vol-burst-note");
+  const errWarnHost = root.querySelector("#ex-err-warn-chart");
+  const errWarnNote = root.querySelector("#ex-err-warn-note");
+
+  const winAgg = new Map();
+  for (const w of scopedW) {
+    const k = String(w.window_start);
+    const cur = winAgg.get(k) || { n_logs: 0, n_error: 0, n_warn: 0 };
+    cur.n_logs += Number(w.n_logs || 0);
+    cur.n_error += Number(w.n_error || 0);
+    cur.n_warn += Number(w.n_warn || 0);
+    winAgg.set(k, cur);
+  }
+  const aggTimeline = Array.from(winAgg.entries())
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([t, v]) => ({ t: fmtTs(t), ...v }));
+
+  if (aggTimeline.length >= 2) {
+    const vols = aggTimeline.map((r) => r.n_logs);
+    const mean = vols.reduce((s, v) => s + v, 0) / vols.length;
+    const variance = vols.reduce((s, v) => s + (v - mean) ** 2, 0) / vols.length;
+    const threshold = mean + 2 * Math.sqrt(variance);
+    const burstCount = vols.filter((v) => v > threshold).length;
+
+    renderVolumeBurstChart(volBurstHost, {
+      points: aggTimeline.map((r) => [r.t, r.n_logs]),
+      mean,
+      threshold,
+    });
+    volBurstNote.textContent = burstCount
+      ? `${burstCount} window(s) crossed the Mean + 2×Std burst threshold (${Math.round(threshold).toLocaleString()} lines).`
+      : `No window crossed the Mean + 2×Std burst threshold (${Math.round(threshold).toLocaleString()} lines).`;
+
+    const errPts = aggTimeline.map((r) => [r.t, Number(((100 * r.n_error) / Math.max(1, r.n_logs)).toFixed(2))]);
+    const warnPts = aggTimeline.map((r) => [r.t, Number(((100 * r.n_warn) / Math.max(1, r.n_logs)).toFixed(2))]);
+    renderErrorWarnRateChart(errWarnHost, { errorPoints: errPts, warnPoints: warnPts });
+    const maxErr = Math.max(...errPts.map((p) => p[1]));
+    const maxWarn = Math.max(...warnPts.map((p) => p[1]));
+    errWarnNote.textContent = maxErr === 0 && maxWarn === 0
+      ? "0% explicit ERROR/WARN tags in this range — confirming why template & ML detectors are essential."
+      : `Peak ERROR rate ${maxErr.toFixed(2)}% · peak WARN rate ${maxWarn.toFixed(2)}%.`;
+  } else {
+    volBurstHost.replaceWith(emptyState("Too few windows to plot volume bursts.", "activity"));
+    errWarnHost.replaceWith(emptyState("Too few windows to plot error/warn rates.", "activity"));
+  }
+
   // ---------------- Async load: Volume by Level + Templates + Template Series ----------------
   const volChartHost = root.querySelector("#ex-volume-chart");
   const volTableHost = root.querySelector("#ex-volume-table");
@@ -162,15 +215,66 @@ export async function mount(root, ctx) {
       }), { secondary: true }));
     }
 
-    // 2. Patterns Explorer
+    // 2. Top 5 Event Templates Over Time & Unique Message Types
     const allTemplates = tplRes?.data || [];
     const totalLines = Math.max(1, allTemplates.reduce((s, t) => s + Number(t.n || 0), 0));
     const starts = tplSeries?.starts || [];
     const seriesMap = tplSeries?.series || {};
+    const tplTextMap = new Map(allTemplates.map((t) => [t.template_id, t.template || ""]));
     const keepIdx = starts
       .map((s, i) => ({ dt: parseTs(s), i }))
       .filter(({ dt }) => !rangeStart || !rangeEnd || !dt || (dt >= rangeStart && dt <= rangeEnd))
       .map((x) => x.i);
+
+    const nonEmptyIdx = keepIdx.filter((i) => Object.values(seriesMap).some((arr) => (arr[i] || 0) > 0));
+    const top5Host = root.querySelector("#ex-top5-chart");
+    const top5Note = root.querySelector("#ex-top5-note");
+    const driftModeGroup = root.querySelector("#ex-drift-mode");
+
+    if (nonEmptyIdx.length < 3) {
+      top5Host.replaceWith(emptyState("Too few active windows to plot template drift.", "waves"));
+    } else {
+      const xLabels = nonEmptyIdx.map((i) => fmtTs(starts[i]).slice(5, 19));
+      const winTotals = nonEmptyIdx.map((i) => Object.values(seriesMap).reduce((s, arr) => s + (arr[i] || 0), 0));
+      const top5Ids = Object.keys(seriesMap)
+        .sort((a, b) => {
+          const sa = nonEmptyIdx.reduce((acc, i) => acc + (seriesMap[a][i] || 0), 0);
+          const sb = nonEmptyIdx.reduce((acc, i) => acc + (seriesMap[b][i] || 0), 0);
+          return sb - sa;
+        })
+        .slice(0, 5);
+
+      let driftUnit = "pct";
+      const drawTop5 = () => {
+        const asPercent = driftUnit === "pct";
+        const seriesData = top5Ids.map((tid) => ({
+          name: `${tid} ${(tplTextMap.get(tid) || "").slice(0, 26)}`,
+          values: nonEmptyIdx.map((idx, pos) => {
+            const c = seriesMap[tid][idx] || 0;
+            return asPercent ? Number(((100 * c) / Math.max(1, winTotals[pos])).toFixed(2)) : c;
+          }),
+        }));
+        renderTopTemplatesChart(top5Host, { labels: xLabels, seriesData, asPercent });
+      };
+      drawTop5();
+      driftModeGroup?.addEventListener("click", (ev) => {
+        const btn = ev.target.closest("button[data-unit]");
+        if (!btn) return;
+        driftUnit = btn.dataset.unit;
+        driftModeGroup.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.unit === driftUnit));
+        drawTop5();
+      });
+
+      const swings = top5Ids.map((tid) => {
+        const pcts = nonEmptyIdx.map((idx, pos) => (100 * (seriesMap[tid][idx] || 0)) / Math.max(1, winTotals[pos]));
+        return { tid, min: Math.min(...pcts), max: Math.max(...pcts), swing: Math.max(...pcts) - Math.min(...pcts) };
+      }).sort((a, b) => b.swing - a.swing);
+      if (swings.length) {
+        top5Note.textContent = `${swings[0].tid} swung most (${swings[0].min.toFixed(0)}% → ${swings[0].max.toFixed(0)}% of lines). Sudden mix shifts are what D3 (PCA) and D4 (IForest) catch.`;
+      }
+    }
+
+    // 3. Patterns Explorer
     const spanMs = lo && hi ? hi.getTime() - lo.getTime() : 0;
     const newCutoff = lo && spanMs > 0 ? lo.getTime() + 0.6 * spanMs : null;
 

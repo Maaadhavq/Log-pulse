@@ -14,6 +14,21 @@
 
   <div class="section">
     <div class="section-header">
+      <div class="section-title"><i data-lucide="bar-chart-2"></i><span>Model &amp; Detector Comparison Benchmark</span></div>
+      <span class="section-caption" id="val-bench-caption">Adapts automatically: F1/Precision/Recall on labelled runs, transparent vote-rate agreement on unlabelled runs</span>
+    </div>
+    <div class="card">
+      <div class="chart-box" id="val-bench-chart"></div>
+      <div class="section-caption" id="val-bench-note" style="margin-top:8px"></div>
+      <div class="chart-guide">
+        <div><strong>Purpose:</strong> Compares individual detectors against the LogPulse fused ensemble—showing F1, Precision, and Recall when ground-truth labels exist, or transparent per-detector vote/flagged rates on unlabelled logs.</div>
+        <div><strong>Why it matters:</strong> Proves whether the multi-detector ensemble outperforms single detectors on labelled failures while never fabricating F1 scores when ground-truth labels are absent.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
       <div class="section-title"><i data-lucide="target"></i><span>Accuracy on Labelled Data</span></div>
       <select id="val-eval-select" class="select hidden" style="min-width:260px" aria-label="Select evaluation run"></select>
     </div>

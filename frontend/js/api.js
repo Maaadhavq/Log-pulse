@@ -86,6 +86,9 @@ export const api = {
   windows: ({ service, limit = 5000, signal } = {}) =>
     request("GET", "/api/windows", { params: { service, limit }, signal }),
 
+  windowScores: ({ service, limit = 5000, signal } = {}) =>
+    request("GET", "/api/window-scores", { params: { service, limit }, signal }),
+
   templates: ({ limit = 500, offset = 0, signal } = {}) =>
     request("GET", "/api/templates", { params: { limit, offset }, signal, withHeaders: true }),
 

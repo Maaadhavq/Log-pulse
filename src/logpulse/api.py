@@ -278,6 +278,8 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
         t0, t1 = tools.time_range(q)
         hosts_df = try_q("SELECT DISTINCT host FROM events WHERE host IS NOT NULL ORDER BY 1 LIMIT 200")
         cfg = load_settings()
+        rcfg = cfg.get("risk") or {}
+        risk_weights = {k.replace("_", " "): float(v.get("weight", 0)) for k, v in (rcfg.get("weights") or {}).items()}
         return jsonable({
             "run": r,
             "services": _ordered_services(prof),
@@ -288,6 +290,8 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
             "z_threshold": float(cfg["detectors"]["z_threshold"]),
             "mad_k": MAD_K,
             "d1_floors": {k: v[1] for k, v in D1_METRICS.items()},
+            "risk_weights": risk_weights,
+            "risk_thresholds": {"medium": float(rcfg.get("medium", 40)), "high": float(rcfg.get("high", 70))},
         })
 
     @app.get("/api/windows")
@@ -295,6 +299,12 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
         sql = "SELECT * EXCLUDE (template_counts) FROM windows" + (" WHERE service = ?" if service else "")
         df = store.try_read_df(sql + f" ORDER BY service, window_start LIMIT {int(limit)}", [service] if service else [], db)
         return jsonable(tools._rows("windows", df))
+
+    @app.get("/api/window-scores")
+    def window_scores(service: str | None = None, limit: int = 5000) -> list:
+        sql = "SELECT * FROM window_scores" + (" WHERE service = ?" if service else "")
+        df = store.try_read_df(sql + f" ORDER BY service, window_start LIMIT {int(limit)}", [service] if service else [], db)
+        return jsonable(tools._rows("window_scores", df))
 
     @app.get("/api/templates")
     def templates(response: Response, limit: int = 15, offset: int = 0) -> list:

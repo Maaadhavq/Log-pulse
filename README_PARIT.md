@@ -101,3 +101,25 @@ in both themes), system fonts (no Google Fonts download, works offline), no grad
 strips or uppercase labels, keyboard hints only on hover, plainer copy. Backend: the allow-all CORS middleware was
 removed (the UI is same-origin under `/ui`) and `/ui` files are sent with `Cache-Control: no-cache` so a redeploy never
 shows a stale UI.
+
+---
+
+## Full Analytics Chart Suite & Chart Explanations (8 Dec, Parit Gupta — `parit` branch)
+
+Exclusively added and refined by **Parit Gupta (`Parit-gupta`)** across the HTML/CSS/JS frontend (`frontend/`) and FastAPI backend (`src/logpulse/api.py`):
+
+1. **Overview — Risk Distribution by Service** *(Stacked Horizontal Bar)*: High / Medium / Low ratings per service.
+2. **Overview — Affected Services & Components** *(Stacked Horizontal Bar)*: Critical / Major / Minor flagged anomalies per service.
+3. **Overview — Severity Breakdown (Original Logs)** *(Doughnut Chart)*: Raw log level distribution with explicit note when logs lack severity fields.
+4. **Explore — Log Volume Over Time + Burst Threshold** *(Line Chart + Dashed `Mean + 2×Std` Threshold)*.
+5. **Explore — Error & Warning Rate Over Time** *(Dual-line `%` Chart)*: Tracks explicit `ERROR %` and `WARN %` per window.
+6. **Explore — Top 5 Event Templates Over Time** *(Full-width Multi-line Chart with `% of lines` / `Line count` toggle)*.
+7. **Anomalies — Anomaly Score & Detector Family Timeline** *(Multi-line + Operating Threshold)*: Powered by new `GET /api/window-scores` showing D1 (`z-score`), D2 (`new template`), D3 (`PCA`), D4 (`IForest`), and fused vote share vs the `2/4` threshold.
+8. **Anomalies — Flagged Anomalies per Time Window** *(Stacked Bar Chart)*: Real flagged anomalies vs S5 normal spikes per time bucket.
+9. **Predictions — Indicative Forecast (Trend / EWMA)** *(Confidence Band + Threshold)*: Explicitly badged `Indicative · not validated`, plotting linear forecasts (`±1 s.e.`) or an indicative EWMA projection (`±1.5σ` band vs `Mean + 2σ` warning threshold).
+10. **Live Stream — Live Replay Score Stream** *(Streaming Line Chart)*: Chronological fused window scores against the alert threshold with Play / Pause / Reset replay controls and live updates.
+11. **Validation — Model & Detector Comparison Benchmark** *(Adaptive Grouped Bar)*: Displays F1 / Precision / Recall vs `fused (LogPulse)` on labelled runs, and transparently compares per-detector vote/flagged rates on unlabelled runs without fabricating F1 scores.
+
+- **User-Friendly Chart Guides:** Added a styled **Purpose & Why it matters** explanation panel (`.chart-guide`) directly beneath every graph across Overview, Explore, Anomalies, Incidents, Predictions, Live Stream, and Validation, and removed all extraneous/unrequested charts to keep each page focused and clean.
+- **Backend:** Added `GET /api/window-scores` and `risk_weights` / `risk_thresholds` in `GET /api/meta` (`src/logpulse/api.py`).
+- **Tests:** Verified via `pytest tests/test_frontend_api.py` (all static assets, API routes, ES6 imports/exports, HTML DOM IDs, and zero `innerHTML`).

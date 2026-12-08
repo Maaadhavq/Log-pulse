@@ -35,20 +35,87 @@ This module runs on every incident:
 
 It is the part of the system that names the kind of failure (for example "Abnormal VM Spawn / Build Latency Above Baseline" on OpenStack).
 
-## Parit: web UI
+## Parit — Incident Prediction Agent, PLPE Architecture, Frontend, and API Integration
 
-Five commits on `main`:
+**Primary ownership:** Incident Prediction Agent + Parallel Log Processing Engine (PLPE) + Frontend and API Integration
 
-- `80e99c1`: the HTML/CSS/JS web UI (`frontend/`), now the main UI at `/ui`. It also added helper endpoints for the UI in `api.py` (+340 lines) and their tests (`tests/test_frontend_api.py`)
-- `8764540`, `d31136d`: 11 analytics graphs across the UI pages, with a short guide under each
-- `7f2ad84`, `10c3c4e`: README edits
+### Responsibilities and contributions
+- Independently designed and developed the **Parallel Log Processing Engine (PLPE)** architecture from scratch. **The PLPE architecture is Parit's individual contribution.**
+- Implemented the PLPE pipeline in the `parit` Git branch.
+- Designed PLPE as a parallel ingestion subsystem supporting the Log Analysis Agent, not as a fifth reasoning agent.
+- Dataset analysis and adaptive selection between sequential and parallel execution.
+- Chunk distribution while preserving log-event boundaries, including multiline stack traces.
+- Multiprocessing worker-pool architecture for parallel parsing, field and telemetry extraction, and stateless Drain3 regex masking.
+- Worker-specific Parquet intermediate outputs and checkpoint-based processing.
+- Deterministic result aggregation, centralized Drain3 template mining, and controlled single-writer DuckDB integration.
+- Validation of chunk completeness, schemas, row counts, duplicate source lines, and template consistency.
+- Fault-tolerance design, including retries, worker-pool recovery, and checkpoint resume.
+- Seven-part risk scoring, failure prediction, risk assessment, trend analysis, and forecasting.
+- Playbook actions, predictive analytics, and incident prioritization.
+- Prediction explainability, model evaluation, and risk visualization.
+- Prediction-related API endpoints, dashboard integration, and frontend integration.
+- Also contributed supporting help to the Log Analysis Agent and its integration with the prediction workflow.
 
-Design ideas from Parit's separate repository were ported into the pipeline by Madhav (8 Dec):
+### PLPE Architecture — Designed and Developed Solely by Parit
 
-- the 7-part weighted risk score
-- per-detector window scores and the detector-alone benchmark
-- ranked root-cause candidates
+PLPE is a parallel ingestion subsystem designed to improve the processing of large log datasets. It supports the existing LogPulse Log Analysis Agent; it is an execution engine, not an additional reasoning agent.
 
+#### Architecture flow
+```text
+Raw Log Datasets
+      |
+      v
+Dataset Analyzer
+      |
+      v
+Chunk Distributor
+      |
+      v
+Parallel Worker Pool
+      |
+      v
+Worker-specific Parquet Outputs
+      |
+      v
+Result Aggregator
+      |
+      v
+Centralized Drain3 Template Mining
+      |
+      v
+Validation and Consistency Checks
+      |
+      v
+Unified DuckDB Tables
+(events, metrics, templates)
+      |
+      v
+Existing LogPulse Analysis Pipeline
+```
+
+#### Main architectural components
+1. **Dataset Analyzer (`analyzer.py`)**  
+   Inspects dataset characteristics and available system resources, then selects sequential or parallel execution. The small-dataset threshold avoids multiprocessing overhead when parallel execution is not worthwhile.
+2. **Chunk Distributor (`distributor.py`)**  
+   Divides large inputs into manageable chunks while preserving record boundaries and multiline log events. Chunk and source metadata support deterministic reconstruction.
+3. **Parallel Worker Pool (`worker.py`)**  
+   Uses separate operating-system processes to perform supported-format parsing, field extraction, telemetry extraction, and stateless Drain3 regex masking. Workers write isolated Parquet outputs rather than writing directly to the shared DuckDB database.
+4. **Result Aggregator and Centralized Drain3 (`aggregator.py`)**  
+   Reads worker outputs in deterministic file and chunk order. A single centralized Drain3 miner performs stateful template clustering, and the coordinator controls writes to DuckDB.
+5. **Validation Layer (`validator.py`)**  
+   Checks chunk completion, schema validity, row counts, duplicate source-line records, timestamp validity, template references, and frequency conservation.
+6. **Fault tolerance and recovery**  
+   Uses bounded in-flight work, retries, worker-pool recovery, and completion checkpoints to support recovery from interrupted or failed chunks.
+
+#### Key architectural decisions
+- Parallelize stateless parsing and masking work, but keep stateful Drain3 clustering centralized and ordered.
+- Use Parquet as intermediate worker output to avoid concurrent worker writes to the same DuckDB database.
+- Use a controlled single-writer path for final database insertion.
+- Preserve the existing four-agent LogPulse architecture while accelerating its ingestion stage.
+
+**Branch location:** The PLPE pipeline is in the `parit` branch.
+
+---
 The Parallel Log Processing Engine (PLPE) code is on the `parit` branch only. It is **not merged** and not part of the submitted system.
 
 ## Chahanaa

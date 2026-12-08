@@ -18,3 +18,5 @@ def test_suggested_questions_route_and_cite():
     assert h["intent"] == "help" and "What's wrong?" in h["answer"]
     r = answer("Explain I-001")
     assert r["intent"] == "explain_id" and r["citations"][0] == "I-001" and len(r["answer"]) > 60
+    r = answer("summary abt the trends")
+    assert r["intent"] == "trends" and "normal" in r["answer"]

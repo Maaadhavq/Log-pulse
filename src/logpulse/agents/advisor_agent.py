@@ -39,6 +39,7 @@ INTENTS = [
                                 r"\bbefore the (spike|incident|failure|anomaly|outage|problem)\b", re.I)),
     ("metric", re.compile(r"\b(cpu|vcpu|processor|memory|ram|mem|disk|storage|latency|slow|slowness|response time|"
                           r"build time|error rate|errors?)\b", re.I)),
+    ("trends", re.compile(r"\btrend(s|ing)?\b|\bover time\b|\bgoing up\b|\bgoing down\b", re.I)),
     ("when_start", re.compile(r"\bwhen\b", re.I)),
     ("why", re.compile(r"\bwhy\b", re.I)),
     ("overview", re.compile(r"\b(what'?s|what is|what was|what went)\s+(wrong|happening|going on|broken|up|the (problem|"
@@ -339,6 +340,72 @@ def _help(q, svc, question):
     return {"top_service": top}, text, [], False
 
 
+TREND_METRICS = [("n_logs", "log volume", "lines/window"), ("error_rate", "error rate", "%"),
+                 ("p95_latency_ms", "latency p95", "ms"), ("ram_pct", "RAM used", "%"), ("disk_pct", "disk used", "%"),
+                 ("vcpu_pct", "vCPU used", "%")]
+
+
+def _fmt_trend(col: str, v: float) -> str:
+    if col == "error_rate":
+        return f"{100 * v:.2f}%"
+    if col == "p95_latency_ms":
+        return f"{v / 1000:.1f} s" if v >= 1000 else f"{v:.0f} ms"
+    if col.endswith("_pct"):
+        return f"{v:.1f}%"
+    return f"{v:,.0f}"
+
+
+def _trends(q, svc, question):
+    """'Summary of the trends': per service, how each measure moved against the normal period (direction, peak,
+    latest) over the last quarter of the timeline, plus the trend lines the Prediction Agent fitted."""
+    cols = ", ".join(c for c, _, _ in TREND_METRICS)
+    w = q(f"SELECT service, window_start, in_baseline, {cols} FROM windows" + (" WHERE service = ?" if svc else "")
+          + " ORDER BY window_start", [svc] if svc else [])
+    if w.empty:
+        return {"trends": []}, "There are no time windows in this run, so there are no trends to describe.", [], True
+    t_end = w["window_start"].max()
+    t_cut = w["window_start"].min() + 0.75 * (t_end - w["window_start"].min())
+    rows, parts = [], []
+    for s_name, part in w.groupby("service"):
+        bits = []
+        for col, label, _ in TREND_METRICS:
+            v = part[col].dropna()
+            if v.empty or (v == 0).all():
+                continue
+            base = part.loc[part["in_baseline"], col].dropna()
+            normal = float(base.median()) if len(base) else float(v.median())
+            recent = part.loc[part["window_start"] >= t_cut, col].dropna()
+            now = float(recent.mean()) if len(recent) else float(v.iloc[-1])
+            peak_at = part.loc[part[col].idxmax(), "window_start"]
+            scale = max(abs(normal) * 0.2, 1e-9 if col != "error_rate" else 0.002)
+            direction = "up" if now - normal > scale else ("down" if normal - now > scale else "flat")
+            rows.append({"service": s_name, "metric": col, "normal": normal, "recent_mean": now,
+                         "peak": float(v.max()), "peak_at": str(peak_at), "direction": direction})
+            if direction != "flat" or col in ("n_logs", "error_rate"):
+                bits.append(f"{label} {direction} ({_fmt_trend(col, normal)} normal → {_fmt_trend(col, now)} lately, "
+                            f"peak {_fmt_trend(col, float(v.max()))} at {peak_at})")
+        if bits:
+            parts.append(f"{s_name}: " + "; ".join(bits[:4]) + ".")
+    cites = []
+    fitted = []
+    for p in tools.predictions(q, 50):
+        if svc and p["service"] != svc:
+            continue
+        for t in (p.get("drivers") or {}).get("trends") or []:
+            if t.get("slope_per_h") and t["slope_per_h"] > 0 and t.get("r2") is not None:
+                fitted.append((p, t))
+    if fitted:
+        p, t = max(fitted, key=lambda x: x[1]["r2"])
+        label = {c: lab for c, lab, _ in TREND_METRICS}.get(t["metric"], t["metric"])
+        parts.append(f"Strongest fitted trend ({p['prediction_id']}): {p['service']} {label} rising "
+                     f"{_num(t['slope_per_h'])}/h, R² {_num(t['r2'], '.2f')}"
+                     f"{' (low confidence)' if t['r2'] < 0.5 else ''}.")
+        cites.append(p["prediction_id"])
+    text = ("Trends over the last quarter of the timeline vs the normal period: " + " ".join(parts)) if parts else \
+        "Every measure stayed close to its normal level: no service is trending up or down."
+    return {"trends": rows}, text, cites, False
+
+
 def _when_start(q, svc, question):
     early = tools.earliest_anomalies(q, svc, 1)
     if not early:
@@ -372,7 +439,7 @@ def _explain_id(q, svc, question):
 
 
 HANDLERS = {"explain_id": _explain_id, "what_to_do": _what_to_do, "root_cause": _root_cause, "metric": _metric,
-            "what_changed": _what_changed, "help": _help,
+            "what_changed": _what_changed, "help": _help, "trends": _trends,
             "when_start": _when_start, "why": _overview, "overview": _overview, "open": _overview}
 
 

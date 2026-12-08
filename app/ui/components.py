@@ -18,7 +18,7 @@ from . import data, theme
 
 VAR_RE = re.compile(r"(\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b|blk_-?\d+|"
                     r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?(?![\w.])|\b0x[0-9a-fA-F]+\b|\b[0-9a-f]{16,}\b|"
-                    r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.]))")
+                    r"(?<![\w.:-])-?\d+(?:\.\d+)?(?![\w.:-]))")  # digits next to - or : belong to a date/time
 
 
 def md(s: str) -> None:

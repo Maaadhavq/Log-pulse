@@ -6,6 +6,7 @@ run traces and the stress/eval artifacts. Nothing here computes detection result
 from __future__ import annotations
 
 import json
+import os
 from collections import defaultdict
 from datetime import timedelta
 from pathlib import Path
@@ -278,8 +279,9 @@ def datasets() -> list[tuple[str, str]]:
     """(label, path) of inputs the Run pipeline button can analyse."""
     out = []
     raw = ROOT / "data" / "raw"
+    hosted = bool(os.environ.get("LOGPULSE_HOSTED"))  # small public instance: only the 2k sets fit next to the dashboard
     for name, label in (("OpenStack", "OpenStack full (known failure)"), ("HDFS_100k", "HDFS 100k (block labels)")):
-        if (raw / name).exists():
+        if (raw / name).exists() and not hosted:
             out.append((label, str(raw / name)))
     for f in sorted((ROOT / "data" / "sample").glob("*.log")):
         out.append((f"{f.stem.replace('_2k', '')} 2k sample", str(f)))

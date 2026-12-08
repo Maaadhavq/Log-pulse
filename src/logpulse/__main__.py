@@ -61,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--db", help="database path (default data/logpulse.duckdb)")
     r.add_argument("--window", type=float, help="window size in seconds (default: automatic)")
     r.add_argument("--export", choices=["parquet", "csv"], help="also export structured events")
+    r.add_argument("--run-id", help="use this run id (the dashboard follows its trace live)")
 
     i = sub.add_parser("ingest", help="same as run (the whole pipeline); kept for the slide step names")
     i.add_argument("path")
@@ -155,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         if not Path(args.path).exists():
             print(f"not found: {args.path}", file=sys.stderr)
             return 2
-        res = run_pipeline(args.path, db=args.db, window_s=getattr(args, "window", None), export=args.export)
+        res = run_pipeline(args.path, db=args.db, window_s=getattr(args, "window", None), export=args.export,
+                           run_id=getattr(args, "run_id", None))
         _print_run(res)
         return 0 if res["status"] in ("ok", "partial") else 1
 

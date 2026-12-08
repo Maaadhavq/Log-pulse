@@ -46,16 +46,28 @@
           <div class="card-title">Risk Distribution by Service</div>
           <div class="chart-box" id="ov-risk-dist-chart"></div>
           <div class="section-caption" id="ov-risk-dist-note" style="margin-top:8px"></div>
+          <div class="chart-guide">
+            <div><strong>Purpose:</strong> Shows the count of High, Medium, and Low risk ratings across every service using calibrated thresholds.</div>
+            <div><strong>Why it matters:</strong> Lets you compare incident severity across isolated services at a glance without mixing unrelated systems.</div>
+          </div>
         </div>
         <div class="card">
           <div class="card-title">Affected Services &amp; Components</div>
           <div class="chart-box" id="ov-affected-chart"></div>
           <div class="section-caption" id="ov-affected-note" style="margin-top:8px"></div>
+          <div class="chart-guide">
+            <div><strong>Purpose:</strong> Ranks the top services and components generating flagged anomalies, split by Critical, Major, and Minor severity.</div>
+            <div><strong>Why it matters:</strong> Pinpoints which exact subsystem is failing or noisy so operators know where to investigate first.</div>
+          </div>
         </div>
         <div class="card">
           <div class="card-title">Severity Breakdown (Original Logs)</div>
           <div class="chart-box" id="ov-severity-chart"></div>
           <div class="section-caption" id="ov-severity-note" style="margin-top:8px"></div>
+          <div class="chart-guide">
+            <div><strong>Purpose:</strong> Displays the share of raw log severity levels (INFO, WARN, ERROR, FATAL, etc.) present in the original logs.</div>
+            <div><strong>Why it matters:</strong> Reveals when raw logs lack explicit ERROR/WARN tags—explaining why simple keyword grep fails and why Drain3 templates + ML are needed.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -67,6 +79,10 @@
       </div>
       <div class="card">
         <div class="chart-box" id="ov-timeline-chart"></div>
+        <div class="chart-guide">
+          <div><strong>Purpose:</strong> Plots total log volume per time window overlaid with severity-coded anomaly markers.</div>
+          <div><strong>Why it matters:</strong> Shows exactly when anomalies struck relative to overall traffic, and lets you brush-select a time window to scope every page.</div>
+        </div>
       </div>
       <div id="ov-timeline-table" style="margin-top:10px"></div>
     </div>

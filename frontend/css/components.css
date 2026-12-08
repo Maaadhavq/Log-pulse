@@ -959,9 +959,29 @@ details.disclosure > .disclosure-body {
   width: 140px;
 }
 
-/* ---------------- Chart Container ---------------- */
+/* ---------------- Chart Container & Purpose Guide ---------------- */
 .chart-box {
   width: 100%;
   min-height: 240px;
   position: relative;
+}
+
+.chart-guide {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-wash);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--purple);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.chart-guide strong {
+  color: var(--text-main);
+  font-weight: 600;
 }

@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { renderForecastChart, renderIndicativeEwmaChart, renderRiskBreakdownBar } from "../charts.js";
+import { renderForecastChart, renderIndicativeEwmaChart } from "../charts.js";
 import {
   chip,
   clear,
@@ -147,29 +147,6 @@ export async function mount(root, ctx) {
     detailHead.appendChild(el("span", { class: "section-caption", text: `as of ${d.as_of || "–"} · ${etaText(p)}` }));
     for (const pat of d.risk_patterns || []) detailHead.appendChild(chip(pat));
     if (p.needs_review) detailHead.appendChild(statusBadge("warning", "needs human review"));
-
-    // 7-Part Weighted Risk Breakdown Bar
-    const PARTS = ["recent anomalies", "persistence", "trend", "recurrence", "critical", "blast radius", "precursors"];
-    const wts = state.meta?.risk_weights || {};
-    const thresholds = state.meta?.risk_thresholds || { medium: 40, high: 70 };
-    const facsBy = new Map((d.factors || []).map((f) => [f.factor, f]));
-    const partsData = PARTS.map((name, idx) => ({
-      name,
-      points: Number(facsBy.get(name)?.points || 0),
-      weight: Number(wts[name] || facsBy.get(name)?.weight || 0),
-      colorIdx: idx,
-    }));
-    const bdTitle = root.querySelector("#pr-breakdown-title");
-    const bdChart = root.querySelector("#pr-breakdown-chart");
-    const bdChips = root.querySelector("#pr-breakdown-chips");
-    bdTitle.textContent = `Risk Score ${Number(p.risk_score || 0).toFixed(1)} / 100 — Sum of Weighted Parts`;
-    renderRiskBreakdownBar(bdChart, { parts: partsData, thresholds });
-    clear(bdChips);
-    for (const part of partsData) {
-      const cNode = chip(`${part.name}: ${part.points.toFixed(1)}${part.weight ? `/${part.weight}` : ""}`);
-      if (part.points <= 0) cNode.style.opacity = "0.52";
-      bdChips.appendChild(cNode);
-    }
 
     // Forecasts (Linear trends or Indicative EWMA fallback)
     clear(fcHost);

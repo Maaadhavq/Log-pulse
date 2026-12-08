@@ -20,6 +20,10 @@
     <div class="card">
       <div class="chart-box" id="val-bench-chart"></div>
       <div class="section-caption" id="val-bench-note" style="margin-top:8px"></div>
+      <div class="chart-guide">
+        <div><strong>Purpose:</strong> Compares individual detectors against the LogPulse fused ensemble—showing F1, Precision, and Recall when ground-truth labels exist, or transparent per-detector vote/flagged rates on unlabelled logs.</div>
+        <div><strong>Why it matters:</strong> Proves whether the multi-detector ensemble outperforms single detectors on labelled failures while never fabricating F1 scores when ground-truth labels are absent.</div>
+      </div>
     </div>
   </div>
 

@@ -22,6 +22,10 @@
         </div>
         <div class="chart-box" id="ex-vol-burst-chart"></div>
         <div class="section-caption" id="ex-vol-burst-note" style="margin-top:8px"></div>
+        <div class="chart-guide">
+          <div><strong>Purpose:</strong> Tracks total log lines per time bucket against a dashed Mean + 2×Std burst threshold.</div>
+          <div><strong>Why it matters:</strong> Any spike crossing the dashed line is an early-warning volume burst that helps spot traffic floods, retry storms, or crash loops.</div>
+        </div>
       </div>
 
       <div class="card">
@@ -31,6 +35,10 @@
         </div>
         <div class="chart-box" id="ex-err-warn-chart"></div>
         <div class="section-caption" id="ex-err-warn-note" style="margin-top:8px"></div>
+        <div class="chart-guide">
+          <div><strong>Purpose:</strong> Shows the percentage of logs in each time window explicitly tagged as ERROR or WARN.</div>
+          <div><strong>Why it matters:</strong> Separates normal high traffic from actual failure surges—and stays at 0% on logs without severity tags, showing why template and ML detectors are needed.</div>
+        </div>
       </div>
     </div>
 
@@ -44,31 +52,31 @@
       </div>
       <div class="card">
         <div class="chart-box" id="ex-volume-chart"></div>
+        <div class="chart-guide">
+          <div><strong>Purpose:</strong> Breaks down log counts per time window stacked by severity level, with a toggle to hide routine INFO lines.</div>
+          <div><strong>Why it matters:</strong> Reveals whether warnings and errors accumulated steadily inside normal traffic or spiked suddenly together.</div>
+        </div>
       </div>
       <div id="ex-volume-table" style="margin-top:10px"></div>
     </div>
 
     <div class="section">
       <div class="section-header">
-        <div class="section-title"><i data-lucide="waves"></i><span>Top 5 Event Templates Over Time &amp; Message Mix</span></div>
+        <div class="section-title"><i data-lucide="waves"></i><span>Top 5 Event Templates Over Time</span></div>
         <div class="segmented" id="ex-drift-mode" role="group" aria-label="Template chart unit">
           <button type="button" data-unit="pct" class="active">% of lines</button>
           <button type="button" data-unit="count">Line count</button>
         </div>
       </div>
-      <div class="grid grid-split-3-2">
-        <div class="card">
-          <div class="card-title">Top 5 Drain3 Templates Over Time</div>
-          <div class="chart-box" id="ex-top5-chart"></div>
-          <div class="section-caption" id="ex-top5-note" style="margin-top:8px"></div>
-        </div>
-        <div class="card">
-          <div class="card-title">Unique Message Types per Window</div>
-          <div class="chart-box" id="ex-unique-chart"></div>
-          <div class="section-caption" id="ex-unique-note" style="margin-top:8px"></div>
+      <div class="card">
+        <div class="card-title">Top 5 Drain3 Templates Over Time</div>
+        <div class="chart-box" id="ex-top5-chart"></div>
+        <div class="section-caption" id="ex-top5-note" style="margin-top:8px"></div>
+        <div class="chart-guide">
+          <div><strong>Purpose:</strong> Tracks how frequently the top 5 Drain3-extracted log templates occur over time (as % share or raw line count).</div>
+          <div><strong>Why it matters:</strong> Drain3 turns raw log lines into structured patterns; this graph shows which recurring operations drive load or suddenly spike during an incident.</div>
         </div>
       </div>
-      <div class="card" id="ex-bursts-card" style="margin-top:12px"></div>
     </div>
 
     <div class="section">

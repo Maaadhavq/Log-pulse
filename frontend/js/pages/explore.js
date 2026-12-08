@@ -3,7 +3,6 @@ import {
   renderErrorWarnRateChart,
   renderLevelVolume,
   renderTopTemplatesChart,
-  renderUniqueTemplatesChart,
   renderVolumeBurstChart,
 } from "../charts.js";
 import {
@@ -108,7 +107,6 @@ export async function mount(root, ctx) {
   const volBurstNote = root.querySelector("#ex-vol-burst-note");
   const errWarnHost = root.querySelector("#ex-err-warn-chart");
   const errWarnNote = root.querySelector("#ex-err-warn-note");
-  const burstsCard = root.querySelector("#ex-bursts-card");
 
   const winAgg = new Map();
   for (const w of scopedW) {
@@ -150,54 +148,6 @@ export async function mount(root, ctx) {
   } else {
     volBurstHost.replaceWith(emptyState("Too few windows to plot volume bursts.", "activity"));
     errWarnHost.replaceWith(emptyState("Too few windows to plot error/warn rates.", "activity"));
-  }
-
-  // Bursts table (>= 3x service median)
-  clear(burstsCard);
-  burstsCard.appendChild(el("div", { class: "card-title", text: "Bursts: windows with ≥ 3× their service's median volume" }));
-  const bySvcMed = new Map();
-  for (const w of scopedW) {
-    if (Number(w.n_logs || 0) <= 0) continue;
-    if (!bySvcMed.has(w.service)) bySvcMed.set(w.service, []);
-    bySvcMed.get(w.service).push(Number(w.n_logs));
-  }
-  const svcMedians = new Map();
-  for (const [svc, arr] of bySvcMed.entries()) {
-    arr.sort((a, b) => a - b);
-    const mid = Math.floor(arr.length / 2);
-    svcMedians.set(svc, Math.max(1, arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2));
-  }
-  const realAnomsAll = (state.anomalies || []).filter((a) => !a.is_normal_spike);
-  const spikeAnomsAll = (state.anomalies || []).filter((a) => a.is_normal_spike);
-  const verdictForWin = (w) => {
-    const ws = fmtTs(w.window_start);
-    const we = fmtTs(w.window_end);
-    const hit = (list) => list.some((a) => a.service === w.service && fmtTs(a.window_start) < we && fmtTs(a.window_end) > ws);
-    if (hit(realAnomsAll)) return "anomaly";
-    if (hit(spikeAnomsAll)) return "normal spike (S5)";
-    return "not flagged";
-  };
-  const burstRows = scopedW
-    .filter((w) => Number(w.n_logs || 0) > 0)
-    .map((w) => ({ ...w, x_median: Number(w.n_logs) / (svcMedians.get(w.service) || 1), verdict: verdictForWin(w) }))
-    .filter((w) => w.x_median >= 3)
-    .sort((a, b) => b.x_median - a.x_median)
-    .slice(0, 10);
-
-  if (!burstRows.length) {
-    burstsCard.appendChild(el("div", { class: "section-caption", text: "No window reached 3× its service's median volume in this range." }));
-  } else {
-    burstsCard.appendChild(dataTable({
-      columns: [
-        { key: "service", label: "Service" },
-        { key: "window_start", label: "Window", render: (r) => el("span", { class: "mono section-caption", text: fmtTs(r.window_start) }) },
-        { key: "n_logs", label: "Lines", align: "right", render: (r) => fmtInt(r.n_logs) },
-        { key: "x_median", label: "× Median", align: "right", render: (r) => `${r.x_median.toFixed(1)}×` },
-        { key: "error_rate", label: "Error Rate", align: "right", render: (r) => `${(100 * Number(r.error_rate || 0)).toFixed(2)}%` },
-        { key: "verdict", label: "Verdict", render: (r) => chip(r.verdict) },
-      ],
-      rows: burstRows,
-    }));
   }
 
   // ---------------- Async load: Volume by Level + Templates + Template Series ----------------
@@ -279,13 +229,10 @@ export async function mount(root, ctx) {
     const nonEmptyIdx = keepIdx.filter((i) => Object.values(seriesMap).some((arr) => (arr[i] || 0) > 0));
     const top5Host = root.querySelector("#ex-top5-chart");
     const top5Note = root.querySelector("#ex-top5-note");
-    const uniqHost = root.querySelector("#ex-unique-chart");
-    const uniqNote = root.querySelector("#ex-unique-note");
     const driftModeGroup = root.querySelector("#ex-drift-mode");
 
     if (nonEmptyIdx.length < 3) {
       top5Host.replaceWith(emptyState("Too few active windows to plot template drift.", "waves"));
-      uniqHost.replaceWith(emptyState("Too few active windows to plot unique message types.", "waves"));
     } else {
       const xLabels = nonEmptyIdx.map((i) => fmtTs(starts[i]).slice(5, 19));
       const winTotals = nonEmptyIdx.map((i) => Object.values(seriesMap).reduce((s, arr) => s + (arr[i] || 0), 0));
@@ -325,12 +272,6 @@ export async function mount(root, ctx) {
       if (swings.length) {
         top5Note.textContent = `${swings[0].tid} swung most (${swings[0].min.toFixed(0)}% → ${swings[0].max.toFixed(0)}% of lines). Sudden mix shifts are what D3 (PCA) and D4 (IForest) catch.`;
       }
-
-      const uniqCounts = nonEmptyIdx.map((i) => Object.values(seriesMap).filter((arr) => (arr[i] || 0) > 0).length);
-      renderUniqueTemplatesChart(uniqHost, { labels: xLabels, counts: uniqCounts });
-      const sortedU = [...uniqCounts].sort((a, b) => a - b);
-      const medU = sortedU[Math.floor(sortedU.length / 2)];
-      uniqNote.textContent = `Median ${medU} unique templates/window (peak ${Math.max(...uniqCounts)}). Spikes indicate new code paths like retries, errors, or restarts.`;
     }
 
     // 3. Patterns Explorer

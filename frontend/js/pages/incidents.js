@@ -463,6 +463,16 @@ export async function mount(root, ctx) {
     graphCol.appendChild(el("div", { class: "evidence-graph-wrap" }, [
       buildEvidenceGraphSvg(inc, tl, orderedServices, (kind, ident) => ctx.openEvidence(kind, ident)),
     ]));
+    graphCol.appendChild(el("div", { class: "chart-guide" }, [
+      el("div", {}, [
+        el("strong", { text: "Purpose: " }),
+        "Maps how correlated services, anomalies, and first raw log lines link left-to-right in time order, highlighting the root-cause service.",
+      ]),
+      el("div", {}, [
+        el("strong", { text: "Why it matters: " }),
+        "Traces how a failure propagated across components and lets you click any node to inspect its exact raw log evidence.",
+      ]),
+    ]));
     const ctxRows = Object.entries(cx).map(([k, v]) => ({ field: k, value: typeof v === "string" ? v : JSON.stringify(v) }));
     if (ctxRows.length) {
       graphCol.appendChild(disclosure("Context (only what evidence lines show)", dataTable({

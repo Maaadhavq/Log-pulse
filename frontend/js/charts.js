@@ -785,34 +785,7 @@ export function renderTopTemplatesChart(container, { labels, seriesData, asPerce
   return chart;
 }
 
-/** 12. Unique Message Types per Window (Explore) */
-export function renderUniqueTemplatesChart(container, { labels, counts }) {
-  const chart = initChart(container, 290);
-  if (!chart) return null;
-  const c = getColors();
-
-  chart.setOption({
-    backgroundColor: "transparent",
-    textStyle: baseTextStyle(c),
-    tooltip: { trigger: "axis", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
-    grid: { left: 48, right: 16, top: 20, bottom: 38 },
-    xAxis: { type: "category", data: labels, axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
-    yAxis: { type: "value", min: 0, splitLine: { lineStyle: { color: c.grid } } },
-    series: [
-      {
-        name: "Unique templates",
-        type: "line",
-        data: counts,
-        showSymbol: false,
-        lineStyle: { color: c.cyan, width: 2 },
-        areaStyle: { color: c.light ? "rgba(0,184,148,0.10)" : "rgba(0,168,136,0.16)" },
-      },
-    ],
-  });
-  return chart;
-}
-
-/** 13. Anomaly Score & Detector Family Timeline D1-D4 + Operating Threshold (Anomalies) */
+/** 12. Anomaly Score & Detector Family Timeline D1-D4 + Operating Threshold (Anomalies) */
 export function renderDetectorTimelineChart(container, { rows }) {
   const chart = initChart(container, 320);
   if (!chart) return null;
@@ -939,67 +912,7 @@ export function renderFlaggedPerWindowChart(container, { labels, realCounts, spi
   return chart;
 }
 
-/** 15. 7-Part Weighted Risk Breakdown Stacked Horizontal Bar (Predictions) */
-export function renderRiskBreakdownBar(container, { parts, thresholds }) {
-  const chart = initChart(container, 130);
-  if (!chart) return null;
-  const c = getColors();
-
-  const active = parts.filter((p) => p.points > 0);
-  const series = active.map((p, idx) => ({
-    name: `${p.name} (${p.points.toFixed(1)}/${p.weight})`,
-    type: "bar",
-    stack: "risk",
-    barWidth: 32,
-    itemStyle: { color: c.series[p.colorIdx % c.series.length], borderColor: c.surface, borderWidth: 1.5, borderRadius: 2 },
-    label: {
-      show: p.points >= 8,
-      position: "inside",
-      formatter: `${p.name} ${Math.round(p.points)}`,
-      color: "#0b0b0b",
-      fontSize: 11,
-      fontWeight: 600,
-    },
-    data: [Number(p.points.toFixed(1))],
-    markLine: idx === 0
-      ? {
-          silent: true,
-          symbol: "none",
-          data: [
-            { xAxis: thresholds.medium, lineStyle: { color: c.amber, type: "dotted", width: 1.4 }, label: { formatter: `Medium ≥ ${thresholds.medium}`, color: c.muted } },
-            { xAxis: thresholds.high, lineStyle: { color: c.coral, type: "dotted", width: 1.4 }, label: { formatter: `High ≥ ${thresholds.high}`, color: c.coral } },
-          ],
-        }
-      : undefined,
-  }));
-
-  chart.setOption({
-    backgroundColor: "transparent",
-    textStyle: baseTextStyle(c),
-    tooltip: { trigger: "item", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
-    grid: { left: 14, right: 18, top: 34, bottom: 26 },
-    xAxis: { type: "value", min: 0, max: 100, interval: 10, splitLine: { lineStyle: { color: c.grid } } },
-    yAxis: { type: "category", data: ["score"], show: false },
-    series: series.length
-      ? series
-      : [{
-          name: "No active risk factors",
-          type: "bar",
-          data: [0],
-          markLine: {
-            silent: true,
-            symbol: "none",
-            data: [
-              { xAxis: thresholds.medium, lineStyle: { color: c.amber, type: "dotted", width: 1.4 }, label: { formatter: `Medium ≥ ${thresholds.medium}`, color: c.muted } },
-              { xAxis: thresholds.high, lineStyle: { color: c.coral, type: "dotted", width: 1.4 }, label: { formatter: `High ≥ ${thresholds.high}`, color: c.coral } },
-            ],
-          },
-        }],
-  });
-  return chart;
-}
-
-/** 16. Indicative EWMA Forecast with Confidence Band (Predictions fallback when no linear ramp) */
+/** 14. Indicative EWMA Forecast with Confidence Band (Predictions fallback when no linear ramp) */
 export function renderIndicativeEwmaChart(container, { metricLabel, actualPoints, forecastPoints, bandLow, bandSpan, threshold }) {
   const chart = initChart(container, 275);
   if (!chart) return null;
@@ -1123,45 +1036,6 @@ export function renderModelBenchmarkChart(container, { names, metrics, xMax = 1.
       itemStyle: { color: c.series[idx % c.series.length], borderRadius: [0, 3, 3, 0] },
       data: m.values,
     })),
-  });
-  return chart;
-}
-
-/** 19. Flagged vs Labelled in 8 Time Slices (Validation) */
-export function renderTimeSlicesChart(container, { slices, unit = "windows" }) {
-  const chart = initChart(container, 260);
-  if (!chart) return null;
-  const c = getColors();
-
-  chart.setOption({
-    backgroundColor: "transparent",
-    textStyle: baseTextStyle(c),
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
-    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
-    grid: { left: 48, right: 16, top: 38, bottom: 34 },
-    xAxis: {
-      type: "category",
-      name: "time slice (1 = start of logs)",
-      nameLocation: "middle",
-      nameGap: 22,
-      data: slices.map((s) => String(s.slice)),
-      axisLine: { lineStyle: { color: c.axis } },
-    },
-    yAxis: { type: "value", minInterval: 1, splitLine: { lineStyle: { color: c.grid } } },
-    series: [
-      {
-        name: `Labelled failing ${unit}`,
-        type: "bar",
-        itemStyle: { color: c.axis, borderRadius: [3, 3, 0, 0] },
-        data: slices.map((s) => s.labelled || 0),
-      },
-      {
-        name: "Flagged by LogPulse",
-        type: "bar",
-        itemStyle: { color: c.purple, borderRadius: [3, 3, 0, 0] },
-        data: slices.map((s) => s.flagged || 0),
-      },
-    ],
   });
   return chart;
 }

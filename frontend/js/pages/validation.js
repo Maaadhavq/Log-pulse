@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { renderModelBenchmarkChart, renderTimeSlicesChart } from "../charts.js";
+import { renderModelBenchmarkChart } from "../charts.js";
 import {
   chip,
   clear,
@@ -192,15 +192,6 @@ export async function mount(root, ctx) {
         el("div", { class: "section-caption", text: `${s.labelled_in_data} labelled failures among ${fmtInt(s.sessions)} sessions` }),
         buildConfusionMatrix(m.tp || 0, m.fp || 0, m.fn || 0, tn, "sessions"),
       ]));
-      if (s.time_slices?.length) {
-        const slCard = el("div", { class: "card" }, [
-          el("div", { class: "card-title", text: "Flagged vs Labelled Sessions in 8 Time Slices" }),
-        ]);
-        const slChart = el("div", { class: "chart-box" });
-        slCard.appendChild(slChart);
-        evalHost.appendChild(slCard);
-        renderTimeSlicesChart(slChart, { slices: s.time_slices, unit: "sessions" });
-      }
     }
 
     for (const ln of e.line_labels || []) {
@@ -216,15 +207,6 @@ export async function mount(root, ctx) {
         }),
         buildConfusionMatrix(wl.tp || 0, wl.fp || 0, wl.fn || 0, tn, "windows"),
       ]));
-      if (ln.time_slices?.length) {
-        const slCard = el("div", { class: "card" }, [
-          el("div", { class: "card-title", text: "Flagged vs Labelled Windows in 8 Time Slices" }),
-        ]);
-        const slChart = el("div", { class: "chart-box" });
-        slCard.appendChild(slChart);
-        evalHost.appendChild(slCard);
-        renderTimeSlicesChart(slChart, { slices: ln.time_slices, unit: "windows" });
-      }
     }
 
     if (!renderedAny) {

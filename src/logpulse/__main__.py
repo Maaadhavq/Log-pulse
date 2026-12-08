@@ -146,6 +146,7 @@ def main(argv: list[str] | None = None) -> int:
         from .api import create_app
 
         app = create_app(db=args.db, interval_s=args.interval, fresh=args.fresh)
+        print(f"LogPulse UI  on http://{args.host}:{args.port}/ui/")
         print(f"LogPulse API on http://{args.host}:{args.port}  (docs: /docs; send logs to POST /api/logs)")
         uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
         return 0

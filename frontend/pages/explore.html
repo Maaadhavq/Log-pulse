@@ -1,0 +1,66 @@
+<section class="page-explore">
+  <div class="page-header">
+    <div class="page-header-text">
+      <h1>Explore</h1>
+      <p class="page-subtitle">What the logs are, what is in them, and which message patterns matter (Milestone 1).</p>
+    </div>
+  </div>
+
+  <div id="ex-empty"></div>
+
+  <div id="ex-content">
+    <div class="section grid grid-split-3-2">
+      <div class="card card-accent-cyan" id="ex-profile-card"></div>
+      <div class="card card-accent-purple" id="ex-levels-card"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="bar-chart-3"></i><span>Volume by Level</span></div>
+        <label class="toggle-label">
+          <input type="checkbox" class="toggle-input" id="ex-hide-info">
+          <span>Hide INFO (show warnings &amp; errors at their own scale)</span>
+        </label>
+      </div>
+      <div class="card">
+        <div class="chart-box" id="ex-volume-chart"></div>
+      </div>
+      <div id="ex-volume-table" style="margin-top:10px"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="zap"></i><span>Key Events</span></div>
+        <span class="section-caption">Click any category card to filter the pattern explorer below</span>
+      </div>
+      <div class="key-events-grid" id="ex-key-events"></div>
+      <div class="section-caption" id="ex-guessed-note" style="margin-top:8px"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="list-filter"></i><span>Pattern Explorer</span></div>
+        <span class="section-caption" id="ex-pattern-count"></span>
+      </div>
+
+      <div class="card">
+        <div class="pattern-toolbar">
+          <input type="text" class="input" id="ex-pattern-search" placeholder="Search patterns (text, regex, or level:ERROR)">
+          <div class="segmented" id="ex-pattern-sort" role="group" aria-label="Sort patterns">
+            <button type="button" data-sort="lines" class="active">Most lines</button>
+            <button type="button" data-sort="newest">Newest</button>
+            <button type="button" data-sort="errors">Errors first</button>
+          </div>
+          <label class="toggle-label">
+            <input type="checkbox" class="toggle-input" id="ex-pattern-exclude">
+            <span>Exclude matches</span>
+          </label>
+        </div>
+
+        <div id="ex-patterns-table"></div>
+      </div>
+
+      <div id="ex-pattern-detail" style="margin-top:14px"></div>
+    </div>
+  </div>
+</section>

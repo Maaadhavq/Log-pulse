@@ -1,0 +1,50 @@
+<section class="page-overview">
+  <div class="page-header">
+    <div class="page-header-text">
+      <h1>Overview</h1>
+      <p class="page-subtitle">Is anything wrong, where, how bad, how soon, and why — the entire run on one command surface.</p>
+      <div class="section-caption mono" id="ov-run-meta"></div>
+    </div>
+    <div class="page-actions">
+      <button type="button" class="btn btn-cyan" id="ov-demo-btn" title="Walk through the guided five-step incident path">
+        <i data-lucide="presentation"></i>
+        <span>Demo Mode</span>
+      </button>
+    </div>
+  </div>
+
+  <div id="ov-empty"></div>
+
+  <div id="ov-content">
+    <div class="section">
+      <div class="grid grid-kpis" id="ov-kpis"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="activity"></i><span>Service Health</span></div>
+        <span class="section-caption">Worst status of open anomalies &amp; risk score · click a service to drill into anomalies</span>
+      </div>
+      <div class="grid grid-4" id="ov-services"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="flame"></i><span>Top Risks Now</span></div>
+        <span class="section-caption">Highest-risk services requiring human review</span>
+      </div>
+      <div class="grid grid-3" id="ov-risks"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="line-chart"></i><span>Anomaly Timeline</span></div>
+        <span class="section-caption">Log volume per window with severity markers · use the brush tool to set global time range, click any marker for evidence</span>
+      </div>
+      <div class="card">
+        <div class="chart-box" id="ov-timeline-chart"></div>
+      </div>
+      <div id="ov-timeline-table" style="margin-top:10px"></div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,116 @@
+/* LOGPULSE — NEON INTELLIGENCE Design Tokens */
+:root {
+  /* Core surfaces (Dark default) */
+  --bg-main: #0B0B12;
+  --bg-secondary: #11111B;
+  --bg-card: #151522;
+  --bg-elevated: #201F30;
+  --bg-glass: rgba(17, 17, 27, 0.82);
+  --bg-hover: rgba(167, 139, 250, 0.08);
+  --bg-wash: rgba(255, 255, 255, 0.035);
+
+  /* Brand & semantic neon accents */
+  --purple: #A78BFA;
+  --purple-dim: rgba(167, 139, 250, 0.16);
+  --purple-border: rgba(167, 139, 250, 0.42);
+  --cyan: #22D3EE;
+  --cyan-dim: rgba(34, 211, 238, 0.15);
+  --cyan-border: rgba(34, 211, 238, 0.42);
+  --lime: #A3E635;
+  --lime-dim: rgba(163, 230, 53, 0.15);
+  --coral: #FB7185;
+  --coral-dim: rgba(251, 113, 133, 0.16);
+  --amber: #FBBF24;
+  --amber-dim: rgba(251, 191, 36, 0.16);
+  --orange: #FB923C;
+  --orange-dim: rgba(251, 146, 60, 0.16);
+
+  /* Ink & borders */
+  --text-main: #EDEDF5;
+  --text-muted: #9292A8;
+  --text-subtle: #6B6B82;
+  --border: #29293B;
+  --border-strong: #3A3A54;
+  --grid-line: rgba(255, 255, 255, 0.07);
+  --axis-line: #43435E;
+
+  /* Status text contrast on solid pills */
+  --pill-ink: #0B0B12;
+
+  /* Typography */
+  --font-sans: "Inter", "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-base: 14px;
+  --row-height: 40px;
+
+  /* Layout dimensions */
+  --sidebar-w: 244px;
+  --sidebar-collapsed-w: 72px;
+  --topbar-min-h: 64px;
+  --drawer-w: 540px;
+
+  /* Radius & shadows */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 16px 44px rgba(0, 0, 0, 0.55);
+  --glow-purple: 0 0 0 1px rgba(167, 139, 250, 0.35), 0 8px 24px rgba(167, 139, 250, 0.14);
+  --glow-cyan: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 8px 24px rgba(34, 211, 238, 0.12);
+
+  /* Transitions */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-med: 220ms;
+}
+
+/* Light theme overrides */
+[data-theme="light"] {
+  --bg-main: #F5F6FB;
+  --bg-secondary: #ECEEF7;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #F8F9FD;
+  --bg-glass: rgba(255, 255, 255, 0.86);
+  --bg-hover: rgba(124, 58, 237, 0.07);
+  --bg-wash: rgba(15, 23, 42, 0.035);
+
+  --purple: #7C3AED;
+  --purple-dim: rgba(124, 58, 237, 0.12);
+  --purple-border: rgba(124, 58, 237, 0.35);
+  --cyan: #0891B2;
+  --cyan-dim: rgba(8, 145, 178, 0.12);
+  --cyan-border: rgba(8, 145, 178, 0.35);
+  --lime: #4D7C0F;
+  --lime-dim: rgba(77, 124, 15, 0.12);
+  --coral: #E11D48;
+  --coral-dim: rgba(225, 29, 72, 0.12);
+  --amber: #D97706;
+  --amber-dim: rgba(217, 119, 6, 0.14);
+  --orange: #EA580C;
+  --orange-dim: rgba(234, 88, 12, 0.13);
+
+  --text-main: #121321;
+  --text-muted: #565872;
+  --text-subtle: #7A7C96;
+  --border: #DCDFEB;
+  --border-strong: #C4C8DC;
+  --grid-line: rgba(18, 19, 33, 0.08);
+  --axis-line: #B5BACF;
+  --pill-ink: #FFFFFF;
+
+  --shadow-card: 0 1px 2px rgba(18, 19, 33, 0.05), 0 6px 18px rgba(18, 19, 33, 0.04);
+  --shadow-elevated: 0 18px 42px rgba(18, 19, 33, 0.14);
+  --glow-purple: 0 0 0 1px rgba(124, 58, 237, 0.25), 0 6px 18px rgba(124, 58, 237, 0.12);
+  --glow-cyan: 0 0 0 1px rgba(8, 145, 178, 0.25), 0 6px 18px rgba(8, 145, 178, 0.10);
+}
+
+/* Projector mode: readable from back of a demo room */
+[data-projector="true"] {
+  --font-base: 18px;
+  --row-height: 48px;
+}
+
+[data-projector="true"] .secondary-panel {
+  display: none !important;
+}

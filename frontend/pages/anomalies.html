@@ -1,0 +1,61 @@
+<section class="page-anomalies">
+  <div class="page-header">
+    <div class="page-header-text">
+      <h1>Anomalies</h1>
+      <p class="page-subtitle">What looked abnormal, where and when, which detectors agreed, and the exact log lines that prove it (Milestone 2).</p>
+    </div>
+  </div>
+
+  <div id="an-empty"></div>
+
+  <div id="an-content">
+    <div class="section" id="an-swim-section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="grid"></i><span>Anomaly Swim Lanes</span></div>
+        <span class="section-caption" id="an-swim-caption">Services × time windows · click any active cell to open its Evidence Drawer</span>
+      </div>
+      <div class="card">
+        <div class="chart-box" id="an-swim-chart"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="activity"></i><span>Metric with Normal Band</span></div>
+        <span class="section-caption">Observed telemetry against shaded baseline median ± k·MAD envelope</span>
+      </div>
+      <div class="card">
+        <div class="pattern-toolbar">
+          <div class="field">
+            <label class="field-label" for="an-band-service">Service</label>
+            <select id="an-band-service" class="select" style="min-width:210px"></select>
+          </div>
+          <div class="field">
+            <span class="field-label">Metric</span>
+            <div class="segmented" id="an-band-metric" role="group" aria-label="Metric selector"></div>
+          </div>
+        </div>
+        <div class="chart-box" id="an-band-chart"></div>
+      </div>
+      <div id="an-band-table" style="margin-top:10px"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-header">
+        <div class="section-title"><i data-lucide="shield-alert"></i><span>Detected Anomalies</span></div>
+        <span class="section-caption" id="an-table-count">Click any row to inspect signals, detector votes, raw log lines, and BubbleUp diff</span>
+      </div>
+      <div class="card">
+        <div class="pattern-toolbar">
+          <div class="segmented" id="an-filter-mode" role="group" aria-label="Anomaly verdict filter">
+            <button type="button" data-mode="real" class="active">Real anomalies</button>
+            <button type="button" data-mode="normal">Normal spikes</button>
+            <button type="button" data-mode="all">All</button>
+          </div>
+          <input type="text" class="input" id="an-search" placeholder="Filter by ID, service, detector, or signal…">
+        </div>
+        <div id="an-table-host"></div>
+      </div>
+    </div>
+  </div>
+</section>

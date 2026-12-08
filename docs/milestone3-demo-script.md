@@ -2,15 +2,18 @@
 
 Checkpoint question: **"Show the end-to-end working solution that correlates, predicts and recommends with clear evidence."**
 One story, one incident: **I-002**, slow VM builds in nova-compute on 14 May 2017 (full OpenStack, 207,820 lines).
-Every number here comes from that run (`python -m logpulse run data/raw/OpenStack`). LLM is off: explanations are
-rules text with the same numbers. Say so if asked.
+Every number here comes from that run (`.\.venv\Scripts\python.exe -m logpulse run data/raw/OpenStack`). The
+wording comes from a local Qwen model (Ollama, on this laptop's GPU); the Verifier checks every number and ID, and
+rules text with the same numbers is the fallback.
 
 ## Before you start
 - UI: **http://localhost:8001/ui/** (Docker on this laptop; from another device on the same Wi-Fi: http://192.168.1.7:8001/ui/).
   Backup: **https://logpulse-2yig.onrender.com** (open 1 minute early, free tier wakes slowly). Last resort: Streamlit http://localhost:8501.
 - Top bar: dataset **OpenStack full**, range **All**, all services. Projector toggle on in a big room.
 - VS Code open on `Log-pulse/` with the files in the code tour (section C) in tabs.
-- Ask page: use the three questions below. Avoid "give me a summary" for now (correct facts, poor wording).
+- Keep the Ollama app running and ask one warm-up question a minute before you start (the first answer loads the model).
+- Ask page: the three questions below work best; "What's with your logs?" and "give me a summary" now open with the
+  whole-dataset picture.
 
 ---
 
@@ -20,10 +23,10 @@ rules text with the same numbers. Say so if asked.
 |---|---|---|---|
 | 0:00 | **Overview** | "Raw logs go in; four agents turn them into incidents, a risk score and actions, each with the log lines as proof. Full OpenStack: 207,820 lines, 3 services, 100 % parsed, 8 anomalies, 3 incidents." | KPI tiles; Service health: nova-compute is the one in trouble |
 | 0:20 | **Anomalies** | "This is the Log Analysis (anomaly) agent's output, Milestone 2, the input to everything today." Use **section B** here if sir asks how it works (1 minute). | Swim lanes, normal band, the table |
-| 0:50 | **Incidents → I-002** | **(1) Correlate & enrich.** "The Correlation agent linked 4 anomalies into one incident. It learned nova-api calls nova-compute from 4,129 shared request ids, no service names hard-coded. Root cause nova-compute, confidence 0.90. First signal A-0004: p95 latency 31.7 s vs a normal 21.1 s. Worst point A-0005: a VM build took 51.6 s vs 20.5 s." | Root cause → Critical failure → Impact strip, evidence graph, timeline, context |
+| 0:50 | **Incidents → I-002** | **(1) Correlate & enrich.** "The Correlation agent linked 4 anomalies into one incident. It learned nova-api calls nova-compute from 4,129 shared request ids, no service names hard-coded. Root cause nova-compute, confidence 0.90. First signal A-0004: p95 latency 31.7 s vs a normal 21.1 s. Worst point A-0005: a VM build took 51.6 s vs 20.5 s." | Root cause → Critical failure → Impact strip, Next steps (suggested fix, prevention, how to verify), evidence graph, timeline |
 | 1:30 | scroll to **Diagnosis** (same page) | "Root cause diagnosis is Aarthi's part: her rules say what kind of failure this is. Here: abnormal VM spawn/build latency, high confidence, matched on these log lines (click one), with prevention measures and a downloadable RCA report. When no rule matches it says 'Unknown / Insufficient Evidence' instead of guessing." | Diagnosis card: diagnosis, confidence, rules that matched, prevention, Download RCA report |
 | 1:40 | **Evidence** on the root cause | "Every claim opens its proof: which detectors voted, the value against the normal period, and the real log lines with line numbers." | Signals tab, Log lines tab |
-| 2:00 | **Predictions → P-001** | **(2) Predict & prioritise.** "Risk 0–100 maps to High / Medium / Low. Right after the first incident nova-compute is **Medium, 66**: recent anomalies 35 + rising trend 15 + a critical anomaly 10 + blast radius 3 + persistence 3. Patterns: increasing latency, resource saturation. The trend reaches the alarm level in 94–240 minutes." | Risk card, forecast with band and threshold, Why factors |
+| 2:00 | **Predictions → P-001** | **(2) Predict & prioritise.** "Risk 0–100 maps to High / Medium / Low. Right after the first incident nova-compute is **Medium, 66**: recent anomalies 35 + rising trend 15 + a critical anomaly 10 + blast radius 3 + persistence 3. Patterns: increasing latency, resource saturation. The trend: vCPU use rising, alarm level in 94–240 minutes. Under it, the ML forecast: a gradient-boosted model that learned each metric's history. Here it says 'only 11 windows of history before this moment', so it abstains instead of guessing; at the end of the logs it forecasts nova-api latency 18.7 % better than 'last value' on held-out data." | Risk card, forecast with band and threshold, ML forecast card, Why factors |
 | 2:50 | **What next** (same page) | **(3) Recommend.** "Playbook actions keyed by the pattern: scale out nova-compute and check its slowest dependency, confidence 0.5, recovers in 5–15 min, with why and the risk of acting. A human approves; Approve only records the decision, nothing runs." | Action cards, Approve / Dismiss |
 | 3:30 | **Ask LogPulse** | **(4) Advisor.** Type *Why is nova-compute at risk?* → *What should I do?* → *Why is CPU high?* "Answers come from the agents' results and cite IDs and log lines. CPU was normally 5 % and peaked at 6.25 %, so it says CPU is not the cause instead of inventing one." | Citations, source badge |
 | 4:20 | **Agents** | **(5) End-to-end.** "One LangGraph workflow: Ingest → Log Analysis → Correlation (which can ask Log Analysis to zoom into finer windows) → Prediction → Advisor. Code computes every number; when the LLM is on it only words them, and a Verifier rejects any number or ID that is not in the facts." | 5-stage pipeline, zoom handoff, Verifier verdicts |
@@ -64,7 +67,7 @@ Example to point at: **A-0005**, session (one VM): D1 fired on its slowest opera
 
 ## C. Code tour: which file does what (open these in VS Code)
 
-All code is in `src/logpulse/`. Run everything with `python -m logpulse <command>`.
+All code is in `src/logpulse/`. Run everything with `.\.venv\Scripts\python.exe -m logpulse <command>` (the venv's Python).
 
 | Show | File | Look at |
 |---|---|---|
@@ -79,6 +82,7 @@ All code is in `src/logpulse/`. Run everything with `python -m logpulse <command
 | Evidence lines | `analysis/evidence.py` | `collect` (11) |
 | **Correlation agent** | `correlate.py` | `dependencies` (31, learned from shared request ids), `candidates` (103), `evidence_graph` (138), `run` (167) |
 | **Root cause diagnosis (Aarthi)** | `rca/` | `bridge.py` (our incident → her investigator), `investigator.py` (ranked diagnoses, confidence), `domain_rules.py` / `hdfs_rules.py`, `prevention.py`, `report_exporter.py` |
+| **ML forecast** | `forecast.py` | `Forecaster.backtest` (held-out check), `Forecaster.forecast` (time to alarm) |
 | **Prediction agent** | `predict.py` | `_trend` (57, slope + R²), `precursors` (74), `_predict_one` (105, the 7 risk parts) |
 | Risk weights + reasons | `config/settings.yaml` (repo root) | `risk.weights` |
 | Actions | `recommend.py` + `config/playbook.yaml` | `actions_for` (35); playbook has confidence, impact, recovery, basis, risk of acting |
@@ -89,9 +93,9 @@ All code is in `src/logpulse/`. Run everything with `python -m logpulse <command
 
 Commands worth showing live (each takes seconds on the 2k sample):
 ```powershell
-python -m logpulse run data/sample/OpenStack_2k.log
-python -m logpulse ask "Why is nova-compute at risk?"
-python -m logpulse eval
+.\.venv\Scripts\python.exe -m logpulse run data/sample/OpenStack_2k.log
+.\.venv\Scripts\python.exe -m logpulse ask "Why is nova-compute at risk?"
+.\.venv\Scripts\python.exe -m logpulse eval
 ```
 
 ---
@@ -103,7 +107,10 @@ python -m logpulse eval
   `evaluate.py` to score us afterwards.
 - **Why Medium, not High?** Fixed weights with written reasons in `config/settings.yaml`; we did not tune them to get High.
 - **How is the dependency learned?** Requests seen first in nova-api and later in nova-compute share ids: 4,129 of them.
-- **What if the LLM is down?** Rules text, same numbers. The demo runs that way now.
+- **What if the LLM is down?** Rules text, same numbers: stop Ollama and every answer falls back, nothing breaks.
+- **Where is the ML in prediction?** The ML forecast (`forecast.py`): gradient boosting learned from each metric's own
+  history, trained only on the past, used only when it beats 'the value stays where it is' on the held-out half.
+  Detection is ML too (PCA, IsolationForest, n-gram sequences).
 - **Weak evidence?** "Needs human review" instead of a guess (I-003, confidence 0.55).
 - **Early warning?** Injected tests: errors 3.3 min early (S1), RAM 36 min early (S2), latency 4 min early (S4), normal
   spikes silent (S5). On real OpenStack we detect rather than predict: first signal 1.1 min after the first failing VM.

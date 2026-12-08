@@ -2,6 +2,8 @@
 
 Bosch BGSW AI Innovation Hackathon (VIT Chennai, 7–8 Dec 2026). A multi-agent system that reads application and infrastructure logs, detects abnormal behaviour, correlates it across services, predicts failures and recommends actions, with evidence for every claim.
 
+**Try it:** hosted demo https://logpulse-2yig.onrender.com (full OpenStack, rules text, log upload turned off). Locally: http://localhost:8001/ui/ with Docker, or http://127.0.0.1:8000/ui/ with `serve` (below).
+
 **Design:** 4 agents (Log Analysis, Correlation, Prediction, Advisor) plus a deterministic Verifier. Code computes every number; an LLM (optional) only words the results, and anything it says that isn't in the data is rejected. Details: [ARCHITECTURE.md](ARCHITECTURE.md). Rules, plan and team lanes: [CLAUDE.md](CLAUDE.md). Team setup: [docs/TEAM.md](docs/TEAM.md).
 
 ## Run it
@@ -17,7 +19,7 @@ py -3.11 -m venv .venv
 pip install -r requirements.txt
 pip install -e .
 python -m logpulse run data/sample/OpenStack_2k.log
-streamlit run app/dashboard.py
+python -m logpulse serve        # then open http://127.0.0.1:8000/ui/
 ```
 
 macOS / Linux:
@@ -26,8 +28,10 @@ git clone https://github.com/Maaadhavq/Log-pulse.git && cd Log-pulse
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 python -m logpulse run data/sample/OpenStack_2k.log
-streamlit run app/dashboard.py
+python -m logpulse serve        # then open http://127.0.0.1:8000/ui/
 ```
+
+The web UI (`frontend/`, Parit's) is served by the API at `/ui`. The Streamlit dashboard is the second UI: `streamlit run app/dashboard.py` (http://localhost:8501).
 
 If PowerShell refuses to run `Activate.ps1`, skip activation and call `.\.venv\Scripts\python.exe -m logpulse ...` directly.
 
@@ -39,7 +43,9 @@ If PowerShell refuses to run `Activate.ps1`, skip activation and call `.\.venv\S
 | `python -m logpulse ask "Why is nova-compute at risk?"` | Advisor answer with citations, or "needs human review" |
 | `python -m logpulse check --quick` | robustness check on logs we never tuned on (`data/unseen/`) |
 | `python -m logpulse eval` | metrics against labels, when labels exist |
-| `streamlit run app/dashboard.py` | dashboard on http://localhost:8501 |
+| `python -m logpulse serve` | API + web UI on http://127.0.0.1:8000/ui/ (logs via `POST /api/logs`, docs at `/docs`) |
+| `python -m logpulse llm` | checks the runtime LLM setup with one tiny call |
+| `streamlit run app/dashboard.py` | second UI (Streamlit) on http://localhost:8501 |
 | `pytest` | smoke and Verifier tests |
 
 ## Data
@@ -48,13 +54,24 @@ If PowerShell refuses to run `Activate.ps1`, skip activation and call `.\.venv\S
 - `python scripts/get_data.py --full` downloads the full OpenStack dataset (5.4 MB archive) into `data/raw/` (gitignored).
 
 ## Runtime LLM
-Claude (`claude-opus-5-5`), optional. With `LLM_PROVIDER=none` (the default) every sentence comes from rules over computed facts, so nothing depends on a key or the network. To turn Claude on, set `LLM_PROVIDER=anthropic` in `.env` and sign in with `ant auth login` (a Claude Console account), or set `ANTHROPIC_API_KEY` in `.env` (needed in Docker). Check it with `python -m logpulse llm`. Numbers never come from the LLM: the Verifier rejects any sentence with a number or ID that is not in the facts, and the rules text is shown instead. See `.env.example`.
+Optional, chosen with `LLM_PROVIDER` in `.env` (see `.env.example`); `python -m logpulse llm` checks it:
+- `ollama` (**demo default**): a local model, `qwen3:8b`, through the Ollama app. Free, no key, works offline. `ollama pull qwen3:8b`, keep Ollama running. Docker reaches it at `host.docker.internal:11434`.
+- `gemini`: `GEMINI_API_KEY` from Google AI Studio (free tier: 20 requests a day per model; model `gemini-3-flash-preview`).
+- `anthropic`: Claude (`claude-opus-5-5`) with `ANTHROPIC_API_KEY` or `ant auth login`; built and tested, not run live.
+- `none` (code default): every sentence comes from rules over the computed facts.
+
+Numbers never come from the LLM: identifiers are masked before any call, the Verifier rejects any sentence with a number or ID that is not in the facts, and the rules text is shown instead. Any LLM failure (no key, quota, Ollama not running) falls back to the same rules text.
+
+## Root cause diagnosis and ML forecast
+- **Root cause diagnosis (Aarthi's contribution, `src/logpulse/rca/`)**: every incident gets a diagnosis of what kind of failure it is (confidence, matched rules with log lines, prevention measures). Incidents page; full report at `/api/rca/report?format=md|html|json`.
+- **Next steps**: each incident suggests a fix (from its own signals), prevention and how to verify. Recommendations only: a human approves every action.
+- **ML forecast (`src/logpulse/forecast.py`)**: a gradient-boosted model learns each metric's next values from its own history and forecasts when it reaches its alarm level. Trained only on the past and used only when it beats "the value stays where it is" on the held-out second half. Shown on Predictions, next to the linear trend; not part of the risk score.
 
 ## Live mode, dashboard, Docker
 ```powershell
-python -m logpulse serve                         # API on :8000; send logs to POST /api/logs (docs at /docs)
+python -m logpulse serve                         # API + web UI on :8000 (/ui); send logs to POST /api/logs
 python scripts/ship_logs.py data/raw/OpenStack --rate 5000 --analyze
-streamlit run app/dashboard.py                   # dashboard on :8501 (8 pages + Live)
-docker compose up --build -d                     # all of it in Docker: dashboard :8501, API :8000
+streamlit run app/dashboard.py                   # second UI on :8501
+$env:LOGPULSE_API_PORT=8001; docker compose up --build -d   # Docker: web UI http://localhost:8001/ui/, Streamlit :8501
 python -m logpulse stress                        # stress test T1-T12 + live load -> out/STRESS.md
 ```

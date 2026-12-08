@@ -402,7 +402,7 @@ def selftest() -> dict:
     if prov == "ollama":
         return _ollama_selftest(out)
     if prov != "anthropic":
-        out["note"] = ("LLM_PROVIDER is not 'anthropic' or 'gemini': every text comes from rules "
+        out["note"] = ("LLM_PROVIDER is not 'anthropic', 'gemini' or 'ollama': every text comes from rules "
                        "(set it in .env to use an LLM)")
         return out
     cfg = llm_settings()

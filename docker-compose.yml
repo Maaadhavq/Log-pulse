@@ -1,10 +1,11 @@
-# docker compose up --build   ->  dashboard http://localhost:8501 · live API http://localhost:8000 (docs at /docs)
+# docker compose up --build   ->  web UI http://localhost:8000/ui/ (API + docs at /docs) · Streamlit http://localhost:8501
 #
 # seed       runs all four agents once (full OpenStack from ./data/raw if present, else the committed 2k sample)
 # api        live mode: receives logs over HTTP and re-runs the agents every 15 s
 # dashboard  Streamlit; reads the same database and shows the live stream status
 # Change host ports with LOGPULSE_API_PORT / LOGPULSE_DASHBOARD_PORT (e.g. in .env) if 8000 or 8501 is taken.
-# Claude: set LLM_PROVIDER=anthropic and ANTHROPIC_API_KEY in .env (never baked into the image).
+# LLM: LLM_PROVIDER=ollama (Ollama app on the host), gemini (+ GEMINI_API_KEY) or anthropic (+ ANTHROPIC_API_KEY)
+# in .env; keys are passed at run time, never baked into the image.
 name: logpulse
 
 x-logpulse: &logpulse

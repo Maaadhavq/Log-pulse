@@ -4,7 +4,7 @@ LLM_PROVIDER (from .env):
   anthropic -> Claude through the official SDK. Model from config/settings.yaml `llm.model` (claude-opus-5-5),
                overridable with LLM_MODEL. Credentials: `ant auth login` on a laptop, ANTHROPIC_API_KEY elsewhere.
   gemini    -> Google Gemini over its REST API (httpx, no extra SDK). Model from `llm.gemini_model`
-               (gemini-2.5-flash), overridable with LLM_MODEL. Key: GEMINI_API_KEY (Google AI Studio, free tier).
+               (gemini-3-flash-preview), overridable with LLM_MODEL. Key: GEMINI_API_KEY (Google AI Studio, free tier).
                Words findings, narratives, predictions and Advisor answers; open Advisor questions use rules.
   none      -> rules text, no call (default)
   fake      -> test double; simulates faults with LOGPULSE_LLM_FAULT
@@ -78,7 +78,7 @@ def llm_settings(ctx=None) -> dict:
 
 def model_name(cfg: dict | None = None) -> str:
     cfg = cfg or llm_settings()
-    default = cfg.get("gemini_model", "gemini-2.5-flash") if provider() == "gemini" else cfg["model"]
+    default = cfg.get("gemini_model", "gemini-3-flash-preview") if provider() == "gemini" else cfg["model"]
     return (os.environ.get("LLM_MODEL") or default).strip()
 
 

@@ -36,7 +36,7 @@ def test_grounded_reply_is_approved_and_facts_are_masked(monkeypatch):
     assert exp.source == "llm" and exp.verdict == "approved"
     sent = str(seen[0]["body"])
     assert "a445709b-6ad0-40ec-8860-bec60b6ca0c2" not in sent  # UUID masked before it left the machine
-    assert seen[0]["headers"]["x-goog-api-key"] == "test-key" and "gemini-2.5-flash" in seen[0]["url"]
+    assert seen[0]["headers"]["x-goog-api-key"] == "test-key" and "gemini-3-flash-preview" in seen[0]["url"]
 
 
 def test_invented_number_falls_back_to_rules(monkeypatch):

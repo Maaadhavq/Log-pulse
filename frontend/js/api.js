@@ -134,8 +134,10 @@ export const api = {
     request("GET", "/api/evidence/diff", { params: { t0, t1, service, top }, signal }),
 
   // Pipeline runner
-  runPipeline: (path) =>
-    request("POST", "/api/pipeline/run", { body: { path } }),
+  runPipeline: (path, workers = null) =>
+    request("POST", "/api/pipeline/run", {
+      body: workers ? { path, workers: Number(workers) } : { path },
+    }),
 
   pipelineJob: (jobId, signal) =>
     request("GET", `/api/pipeline/jobs/${encodeURIComponent(jobId)}`, { signal }),

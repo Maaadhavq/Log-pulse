@@ -34,6 +34,22 @@ DEFAULTS: dict[str, Any] = {
             "max_tokens": 4000, "top_incidents": 3, "top_predictions": 3, "parallel": 3,
             "advisor_effort": "medium", "advisor_timeout_s": 60, "advisor_max_turns": 4, "advisor_max_tool_calls": 6},
     "ingest": {"chunk_lines": 100_000, "sniff_lines": 200, "max_line_chars": 20_000},
+    "parallel": {
+        "enabled": True,
+        "min_workers": 1,
+        "max_workers": 4,
+        "workers": None,
+        "min_bytes_for_parallel": 20_971_520,
+        "min_lines_for_parallel": 80_000,
+        "chunk_lines": 50_000,
+        "max_chunk_bytes": 16_777_216,
+        "memory_budget_mb": 1024,
+        "max_in_flight_multiplier": 2,
+        "chunk_timeout_s": 120.0,
+        "max_retries": 2,
+        "checkpoint_dir": None,
+        "keep_checkpoints_on_fail": True,
+    },
     "live": {"interval_s": 15, "max_lines_per_request": 20_000},
 }
 

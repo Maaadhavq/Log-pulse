@@ -123,7 +123,7 @@ def _update_run_row(ctx: RunContext, **extra: Any) -> None:
 
 
 def run_pipeline(input_path: str | Path, db: str | Path | None = None, window_s: float | None = None,
-                 run_id: str | None = None, export: str | None = None) -> dict:
+                 run_id: str | None = None, export: str | None = None, workers: int | None = None) -> dict:
     """Run all four agents on a file or folder and publish the database. Returns a run summary."""
     settings = load_settings()
     run_id = run_id or new_run_id()
@@ -132,7 +132,7 @@ def run_pipeline(input_path: str | Path, db: str | Path | None = None, window_s:
     started = utcnow()
     with store.write_session(db, fresh=True) as con:
         ctx = RunContext(run_id=run_id, con=con, settings=settings, trace=trace, input_path=input_path,
-                         window_s=window_s)
+                         window_s=window_s, workers=workers)
         store.insert_df(con, "runs", pd.DataFrame([{
             "run_id": run_id, "input_path": str(input_path), "started_at": started,
             "llm_provider": llm.provider(), "llm_calls": 0, "status": "running"}]))

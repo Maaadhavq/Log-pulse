@@ -77,3 +77,15 @@ def test_bad_sources_and_token(monkeypatch):
         assert ok.status_code == 202
         assert c.get("/api/status").status_code == 200  # reads stay open
         assert c.get("/", follow_redirects=False).headers["location"] == "/docs"
+
+
+def test_detect_lines_routes_each_line_to_a_format():
+    from logpulse.ingest.formats import detect_lines
+    root = Path(__file__).resolve().parents[1] / "data" / "sample"
+    hdfs = (root / "HDFS_2k.log").read_text(encoding="utf-8").splitlines()[:40]
+    bgl = (root / "BGL_2k.log").read_text(encoding="utf-8").splitlines()[:20]
+    d = detect_lines(hdfs + bgl + ["", "no timestamp here at all"])
+    by = {r["format"]: r for r in d["formats"]}
+    assert d["lines"] == 61 and d["majority"] == "hdfs" and d["mixed"]
+    assert by["hdfs"]["lines"] == 40 and by["bgl"]["lines"] == 20 and by["hdfs"]["mean_confidence"] == 1.0
+    assert d["unrecognised"] == 1

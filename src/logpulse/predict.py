@@ -203,7 +203,8 @@ def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts,
     text = " ".join(t["template"] for tt in recent["top_templates"] for t in json.loads(tt))
     if not factors:
         actions = [{"action": "No action needed; keep watching the trends", "confidence": 0.8, "impact": "none",
-                    "recovery_time": "n/a", "pattern": "none"}]
+                    "recovery_time": "n/a", "pattern": "none",
+                    "basis": "no recent anomaly and no rising trend", "risk_of_action": "none"}]
     else:
         actions = recommend.actions_for(signals, text)[:3]
     review = bool(factors) and (all(a.get("pattern") == "default" for a in actions)

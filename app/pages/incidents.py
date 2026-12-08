@@ -120,6 +120,34 @@ with right:
         st.write(i.get("narrative") or "")
         ui.md(ui.source_badge(i.get("narrative_source")))
 
+    # ---------------------------------------------------------------- limits: what the evidence cannot tell us
+    unknown = []
+    names = {"components": "which components were involved", "hosts": "which hosts were involved",
+             "instances": "which VM instances were involved", "versions": "which software versions were running",
+             "environment": "which environment this was (prod / staging)"}
+    for k, label in names.items():
+        if isinstance(cx.get(k), str) and cx[k].startswith("not found"):
+            unknown.append(f"{label.capitalize()}: not in the evidence lines.")
+    if str(cx.get("dependencies", "")).startswith("none learned"):
+        unknown.append("Which service depends on which: no request ids were shared between services.")
+    if float(i["confidence"]) < 0.7:
+        unknown.append(f"The root cause for certain: confidence is {float(i['confidence']):.2f}, so treat "
+                       f"{root} as a lead, not a verdict.")
+    cands_l = cx.get("candidates") or []
+    if cands_l and cands_l[0]["service"] != root:
+        unknown.append(f"Which service started it: the candidate ranking prefers {cands_l[0]['service']}, the "
+                       f"earliest-component rule picked {root}.")
+    if i.get("needs_review"):
+        unknown.append("Whether this is a real problem: the evidence is thin, so a human must review it.")
+    if len(i.get("services") or []) == 1:
+        unknown.append("Whether other services were affected: only one service logged anomalies, and services that "
+                       "do not log the failure stay invisible.")
+    unknown.append("Why it happened in human terms (a deploy, a config change, a traffic surge): logs record what "
+                   "the software did, not who changed what.")
+    with ui.card("unknowns"):
+        ui.md("<div class='lp-rca-title'>What the evidence can't tell us</div>"
+              + "".join(f"<div class='lp-muted' style='margin:3px 0'>• {html.escape(u)}</div>" for u in unknown))
+
 # ---------------------------------------------------------------- evidence graph + timeline
 g, tlcol = st.columns([3, 2], gap="large")
 with g:

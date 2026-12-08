@@ -174,7 +174,10 @@ with right:
         with ui.card(f"act_{k}"):
             row = st.columns([4, 1.5, 1.5], vertical_alignment="center")
             row[0].markdown(f"**{a['action']}**  \n<span class='lp-muted'>confidence {a.get('confidence')} · impact: "
-                            f"{html.escape(str(a.get('impact')))} · recovery: {html.escape(str(a.get('recovery_time')))}</span>",
+                            f"{html.escape(str(a.get('impact')))} · recovery: {html.escape(str(a.get('recovery_time')))}"
+                            + (f"<br>why: {html.escape(str(a['basis']))}" if a.get("basis") else "")
+                            + (f"<br>risk of acting: {html.escape(str(a['risk_of_action']))}" if a.get("risk_of_action")
+                               else "") + "</span>",
                             unsafe_allow_html=True)
             if rec:
                 row[1].markdown(ui.badge("good" if rec["decision"] == "approved" else "warning",

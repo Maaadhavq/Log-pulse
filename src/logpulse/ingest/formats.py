@@ -375,3 +375,38 @@ def csv_format(header_line: str) -> Format | None:
                 "host": None, "component": None, "content": content}
 
     return Format("csv", parse, {"columns": cols})
+
+
+# ---------------------------------------------------------------- per-line detection (Live page upload preview)
+def detect_lines(lines: list[str], max_lines: int = 20000) -> dict:
+    """Guess each line's format with the same parsers the pipeline uses, so a pasted or uploaded log can be checked
+    before it is sent (idea from Parit's repo). Confidence per line: 1.0 a known format parsed it with a timestamp,
+    0.7 a known format without a timestamp, 0.5 only a timestamp was found (generic fallback), 0 nothing usable.
+    Returns per-format counts and mean confidence, the majority format and whether the input looks mixed."""
+    rows: dict[str, dict] = {}
+    n = 0
+    for raw in lines[:max_lines]:
+        s = raw.rstrip("\r\n")
+        if not s.strip():
+            continue
+        n += 1
+        name, conf = "unrecognised", 0.0
+        for fmt in KNOWN:
+            rec = fmt.parse(s, "upload")
+            if rec is not None:
+                name, conf = fmt.name, (1.0 if rec.get("ts") else 0.7)
+                break
+        else:
+            if find_timestamp(s)[0] is not None:
+                name, conf = "generic (timestamp + text)", 0.5
+        r = rows.setdefault(name, {"format": name, "lines": 0, "conf_sum": 0.0, "example": s[:160]})
+        r["lines"] += 1
+        r["conf_sum"] += conf
+    table = sorted(({"format": r["format"], "lines": r["lines"], "share": round(r["lines"] / n, 3) if n else 0.0,
+                     "mean_confidence": round(r["conf_sum"] / r["lines"], 2), "example": r["example"]}
+                    for r in rows.values()), key=lambda r: -r["lines"])
+    major = table[0]["format"] if table else None
+    return {"lines": n, "formats": table, "majority": major,
+            "mixed": len([r for r in table if r["share"] >= 0.1]) > 1,
+            "unrecognised": next((r["lines"] for r in table if r["format"] == "unrecognised"), 0),
+            "truncated": len(lines) > max_lines}

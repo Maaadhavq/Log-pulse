@@ -16,7 +16,7 @@ Last verified on Madhav's PC, 7 Dec 2026 (native Python 3.11 and Docker), unless
 | Recommendations with confidence and impact | Predictions page (each action with confidence, impact, recovery time, basis and risk of acting); `python -m logpulse ask "What should I do?"` | working |
 | Advisor Agent answers NL questions with evidence | Ask page; `python -m logpulse ask "Why is nova-compute at risk?"`; stress T11: 15/15 exam questions, 3/3 traps | working |
 | Multi-agent implementation (3–5 agents) | Agents page: 4 agents + Verifier, zoom handoff loop | working |
-| Working prototype (web or Docker) | `docker compose up --build -d` → dashboard http://localhost:8501, API http://localhost:8000 | working |
+| Working prototype (web or Docker) | Hosted: https://logpulse-2yig.onrender.com (opens the UI at /ui). Local: `python -m logpulse serve` → http://127.0.0.1:8000/ui/; `docker compose up --build -d` → UI at the API port /ui, Streamlit dashboard http://localhost:8501 | working |
 | Normal spikes vs real anomalies (S5) | Anomalies page "Normal spikes"; `python -m logpulse scenarios` S5 stays silent | working |
 | Robustness on unseen logs | `python -m logpulse check` (13/13 unseen, chaos, grounding); `python -m logpulse stress` → `out/STRESS.md` | working |
 | Live log input over an API | `python -m logpulse serve` + `scripts/ship_logs.py`; stress LIVE-1: 200,000 lines, 0 lost, 0 errors | working |

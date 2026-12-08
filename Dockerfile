@@ -12,6 +12,7 @@ RUN pip install -r requirements.txt
 
 COPY src ./src
 COPY app ./app
+COPY frontend ./frontend
 COPY .streamlit ./.streamlit
 COPY config ./config
 COPY scripts ./scripts

@@ -144,6 +144,8 @@ def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> i
         ev = evidence.collect(ctx.con, svc, t0, t1, new_t + resid_t, signals, window_s,
                               int(cfg["evidence"]["min_lines"]), int(cfg["evidence"]["max_lines"]))
         is_strong = bool(rows.loc[idx, "D2_strong"].any()) if "D2_strong" in rows else False
+        if is_strong:
+            votes["D2"]["strong"] = True  # never-seen FATAL message type (the Prediction Agent's critical part)
         review, why = verifier.evidence_gate(len(ev), len(fired), max_z, cfg, strong=is_strong)
         n_det = len(fired)
         severity = "high" if n_det >= 3 or max_z >= 10 else ("medium" if n_det == 2 or max_z >= zext or is_strong

@@ -27,4 +27,10 @@ def test_incidents_and_predictions_on_bgl():
     assert services <= set(preds["service"])  # every service gets a health rating
     assert set(preds["risk"]) <= {"H", "M", "L"}
     assert all(json.loads(a) for a in preds["actions"])
+    for r in preds.itertuples():  # the risk breakdown adds up to the score; weights add up to 100
+        facs = json.loads(r.drivers)["factors"]
+        assert abs(sum(f["points"] for f in facs) - r.risk_score) < 0.15
+        assert all(0 < f["value"] <= 1 and abs(f["points"] - f["weight"] * f["value"]) < 0.06 for f in facs)
+    from logpulse.settings import load_settings
+    assert sum(v["weight"] for v in load_settings()["risk"]["weights"].values()) == 100
     assert answer("What is the root cause?")["intent"] == "root_cause"

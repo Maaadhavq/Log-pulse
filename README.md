@@ -4,7 +4,15 @@ Bosch BGSW AI Innovation Hackathon (VIT Chennai, 7–8 Dec 2026). A multi-agent 
 
 **Try it:** hosted demo https://logpulse-2yig.onrender.com (full OpenStack, rules text, log upload turned off). Locally: http://localhost:8001/ui/ with Docker, or http://127.0.0.1:8000/ui/ with `serve` (below).
 
-**Design:** 4 agents (Log Analysis, Correlation, Prediction, Advisor) plus a deterministic Verifier. Code computes every number; an LLM (optional) only words the results, and anything it says that isn't in the data is rejected. Details: [ARCHITECTURE.md](ARCHITECTURE.md). Rules, plan and team lanes: [CLAUDE.md](CLAUDE.md). Team setup: [docs/TEAM.md](docs/TEAM.md).
+**Design:** 4 agents (Log Analysis, Correlation, Prediction, Advisor) plus a deterministic Verifier. Code computes every number; an LLM (optional) only words the results, and anything it says that isn't in the data is rejected. Details: [ARCHITECTURE.md](ARCHITECTURE.md). Design decisions: [DECISIONS.md](DECISIONS.md). Requirement-by-requirement proof: [JUDGING.md](JUDGING.md). Demo walkthrough: [docs/demo-script.md](docs/demo-script.md).
+
+## Team
+
+| Person | Agent / ownership | Responsibilities |
+|---|---|---|
+| **Madhav** | Log Analysis Agent, system architecture and integration | Architecture and the LangGraph workflow that connects the four agents (including the zoom handoff); raw log ingestion and parsing for 7 formats with a fallback for unknown ones; Drain3 template mining; windows, sessions and feature engineering; adaptive baselines; anomaly detectors D1–D5 and their fusion; the normal-spike check; evidence generation; the Verifier and masking; the LLM layer (local Qwen through Ollama, Gemini, Claude) with rules fallback; the live ingest API; the Streamlit dashboard; Docker and the Render deployment; evaluation, failure-scenario injection (S1–S5) and stress testing |
+| **Aarthi G** | Correlation Agent + Advisor Agent | Event correlation, root cause analysis, diagnosis rules, service dependency analysis, prevention measures, RCA reports, the Ask page, natural-language queries, LLM integration, incident explanations and remediation recommendations |
+| **Parit** | Incident Prediction Agent + frontend and API integration | Seven-part risk scoring, failure prediction, risk assessment, trend analysis, forecasting, playbook actions, risk visualisation, incident prioritisation, prediction explainability, model evaluation, the web UI (`frontend/`), dashboard integration, API endpoints and frontend integration |
 
 ## Run it
 

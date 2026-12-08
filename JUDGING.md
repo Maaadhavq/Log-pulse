@@ -1,6 +1,6 @@
 # JUDGING.md: every requirement, and the command or page that proves it
 
-Fill the "Status" column only from things that ran (CLAUDE.md §8 rule 14). Statuses: working · partial · mocked · not verified.
+Fill the "Status" column only from things that ran (only what ran). Statuses: working · partial · mocked · not verified.
 Last verified on Madhav's PC, 7 Dec 2026 (native Python 3.11 and Docker), unless a row says otherwise; rows mentioning 8 Dec were re-verified on 8 Dec.
 
 | Requirement (slides) | Proof: command / page | Status |

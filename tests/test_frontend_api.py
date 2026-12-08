@@ -139,3 +139,16 @@ def test_frontend_js_imports_dom_ids_and_xss_safety():
         for qid in set(re.findall(r'getElementById\(["\']([A-Za-z0-9_-]+)["\']\)', core.read_text(encoding="utf-8"))):
             assert qid in index_ids, f"{core.name}: #{qid} not found in index.html"
 
+
+
+def test_hosted_demo_blocks_ingest_and_opens_on_ui(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+    from logpulse.api import create_app
+    monkeypatch.setenv("LOGPULSE_HOSTED", "1")
+    monkeypatch.setenv("LOGPULSE_ROOT", "ui")
+    with TestClient(create_app(live_root=tmp_path / "live", db=tmp_path / "x.duckdb", fresh=True)) as c:
+        assert c.post("/api/logs", json={"source": "a.log", "lines": ["x"]}).status_code == 403
+        assert c.post("/api/analyze").status_code == 403
+        r = c.get("/", follow_redirects=False)
+        assert r.status_code in (302, 307) and r.headers["location"] == "/ui/"
+        assert c.get("/api/health").json() == {"ok": True}

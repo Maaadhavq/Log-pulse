@@ -176,6 +176,11 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
     # page the user visits post logs or run the pipeline on a local API that has no token set.
     app.state.spool = spool
 
+    def not_hosted() -> None:
+        # public demo (LOGPULSE_HOSTED): anyone's posted logs would replace what every visitor sees
+        if os.environ.get("LOGPULSE_HOSTED"):
+            raise HTTPException(403, "log ingestion is turned off on the public demo; run LogPulse locally to stream logs")
+
     def require_token(x_api_key: str | None = Header(None)) -> None:
         token = os.environ.get("LOGPULSE_API_TOKEN")
         if token and not (x_api_key and secrets.compare_digest(x_api_key, token)):
@@ -208,7 +213,7 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
         return order + [s for s in extra if s not in order]
 
     # ------------------------------------------------------------------ ingest
-    @app.post("/api/logs", status_code=202, dependencies=[Depends(require_token)])
+    @app.post("/api/logs", status_code=202, dependencies=[Depends(require_token), Depends(not_hosted)])
     def post_logs(batch: LogBatch) -> dict:
         if not batch.lines and not batch.events:
             raise HTTPException(422, "send 'lines' (raw log lines) or 'events' (JSON objects)")
@@ -220,7 +225,7 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
             raise HTTPException(400, str(e))
         return out
 
-    @app.post("/api/logs/{source}", status_code=202, dependencies=[Depends(require_token)])
+    @app.post("/api/logs/{source}", status_code=202, dependencies=[Depends(require_token), Depends(not_hosted)])
     async def post_raw(source: str, request: Request) -> dict:
         body = (await request.body()).decode("utf-8", errors="replace")
         try:
@@ -228,7 +233,7 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
         except SourceError as e:
             raise HTTPException(400, str(e))
 
-    @app.post("/api/analyze", dependencies=[Depends(require_token)])
+    @app.post("/api/analyze", dependencies=[Depends(require_token), Depends(not_hosted)])
     def analyze() -> dict:
         res = spool.analyze()
         return {"analyzed": res is not None, "run": res, "status": spool.status()}
@@ -236,7 +241,8 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
     # ------------------------------------------------------------------ read
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
-        return RedirectResponse("/docs")
+        # the hosted demo opens on the UI; locally / stays the API docs
+        return RedirectResponse("/ui/" if os.environ.get("LOGPULSE_ROOT") == "ui" else "/docs")
 
     @app.get("/dashboard", include_in_schema=False)
     def dashboard_redirect() -> RedirectResponse:

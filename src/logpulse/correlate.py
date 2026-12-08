@@ -85,6 +85,85 @@ def _confidence(members: list[dict], key_links: int, dep_used: bool, lead: bool)
     return round(min(c, 0.95), 2), why
 
 
+def _j(v, default):
+    if isinstance(v, str):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return default
+    return v if v is not None else default
+
+
+def _short_key(k: str) -> str:
+    kind, _, val = k.partition(":")
+    name = {"request": "request", "session": "VM/block"}.get(kind, kind)
+    return f"same {name} {val[:8]}{'…' if len(val) > 8 else ''}"
+
+
+def candidates(members: list[dict], mkeys: list[set], window: pd.Timedelta) -> list[dict]:
+    """Ranked root-cause candidates (idea from Parit's repo): 0.6 x score / best score in the incident
+    + 0.25 if it shares a VM / block / request id with another member + 0.15 if it is in the earliest anomaly's
+    service + up to 0.10 for being early (earliest = 0.10, latest = 0) + 0.10 if it has a never-seen message type
+    (D2). The incident's headline root cause stays the earliest-component rule; this list shows the runners-up."""
+    best = max(float(m["score"] or 0) for m in members) or 1.0
+    order = sorted(range(len(members)), key=lambda k: members[k]["window_start"])
+    rank = {k: r for r, k in enumerate(order)}
+    first_svc = members[order[0]]["service"]
+    n = len(members)
+    out = []
+    for k, m in enumerate(members):
+        parts, why = {}, []
+        parts["score"] = 0.6 * float(m["score"] or 0) / best
+        why.append(f"anomaly score {float(m['score'] or 0):.2f} of best {best:.2f}")
+        shared = set().union(*(mkeys[j] for j in range(n) if j != k)) & mkeys[k] if n > 1 else set()
+        if shared:
+            parts["shared_id"] = 0.25
+            why.append(_short_key(sorted(shared)[0]) + " as another anomaly")
+        if m["service"] == first_svc:
+            parts["service"] = 0.15
+            why.append(f"in {first_svc}, where the first anomaly appeared")
+        parts["early"] = 0.10 * (1 - rank[k] / (n - 1)) if n > 1 else 0.10
+        if rank[k] == 0:
+            why.append("earliest anomaly")
+        if (_j(m.get("votes"), {}).get("D2") or {}).get("fired"):
+            parts["novel"] = 0.10
+            why.append("contains a message type never seen in the normal period")
+        out.append({"anomaly_id": m["anomaly_id"], "service": m["service"], "ts": str(m["window_start"]),
+                    "score": round(sum(parts.values()), 3), "parts": {p: round(v, 3) for p, v in parts.items()},
+                    "reasons": why})
+    out.sort(key=lambda c: (-c["score"], c["ts"]))
+    return out[:5]
+
+
+def evidence_graph(members: list[dict], mkeys: list[set], max_back: int = 3) -> dict:
+    """Labelled, weighted links between the incident's anomalies (idea from Parit's repo): same id 0.95, same message
+    type 0.8, same service 0.65, otherwise time order 0.5 + 0.5 / (1 + gap / 300 s). Each anomaly links to at most
+    the 3 before it, keeping the strongest reason per pair."""
+    order = sorted(range(len(members)), key=lambda k: members[k]["window_start"])
+    nodes = [{"id": members[k]["anomaly_id"], "service": members[k]["service"], "ts": str(members[k]["window_start"]),
+              "severity": members[k]["severity"]} for k in order]
+    tpl = {k: {t.get("template_id") for t in _j(members[k].get("top_templates"), []) if isinstance(t, dict)}
+           for k in order}
+    edges = []
+    for pos, j in enumerate(order):
+        for i in order[max(0, pos - max_back):pos]:
+            a, b = members[i], members[j]
+            gap = max(0.0, (b["window_start"] - a["window_start"]).total_seconds())
+            when = f"{gap / 60:.0f} min before" if gap >= 60 else f"{gap:.0f} s before"
+            shared = mkeys[i] & mkeys[j]
+            common_t = sorted((tpl[i] & tpl[j]) - {None})
+            if shared:
+                kind, w, label = "same id", 0.95, _short_key(sorted(shared)[0])
+            elif common_t:
+                kind, w, label = "same message type", 0.8, f"same message type {common_t[0]}"
+            elif a["service"] == b["service"]:
+                kind, w, label = "same service", 0.65, f"same service, {when}"
+            else:
+                kind, w, label = "time order", round(0.5 + 0.5 / (1 + gap / 300), 3), when
+            edges.append({"from": a["anomaly_id"], "to": b["anomaly_id"], "kind": kind, "weight": w, "label": label})
+    return {"nodes": nodes, "edges": edges}
+
+
 def run(ctx) -> dict:
     ctx.con.execute("DELETE FROM incidents")
     a = ctx.q("SELECT * FROM anomalies WHERE NOT coalesce(is_normal_spike, false) ORDER BY window_start")
@@ -163,6 +242,8 @@ def run(ctx) -> dict:
                     for m in members]
         end = max(m["window_end"] for m in members)
         context = _context(ctx, members, services, deps)
+        context["candidates"] = candidates(members, [keys[i] for i in idx], window)
+        context["graph"] = evidence_graph(members, [keys[i] for i in idx])
         ambiguous = len({m["service"] for m in early}) > 1
         if zoom is None and zoom_budget > 0 and (conf < 0.7 or ambiguous):
             zoom_requests.append({"key": key, "incident": f"I-{n:03d}", "services": services,

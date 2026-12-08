@@ -22,6 +22,12 @@ def test_incidents_and_predictions_on_bgl():
     for r in incs.itertuples():
         assert r.root_cause_candidate in json.loads(r.services)
         assert 0.5 <= r.confidence <= 0.95 and r.narrative
+        cx = json.loads(r.context)  # ranked candidates + labelled, weighted evidence graph
+        ids = set(json.loads(r.anomaly_ids))
+        assert cx["candidates"] and {c["anomaly_id"] for c in cx["candidates"]} <= ids
+        assert [c["score"] for c in cx["candidates"]] == sorted((c["score"] for c in cx["candidates"]), reverse=True)
+        for e in cx["graph"]["edges"]:
+            assert {e["from"], e["to"]} <= ids and 0.5 <= e["weight"] <= 0.95 and e["label"]
     preds = store.read_df("SELECT * FROM predictions")
     services = set(store.read_df("SELECT DISTINCT service FROM windows")["service"])
     assert services <= set(preds["service"])  # every service gets a health rating

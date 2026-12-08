@@ -124,11 +124,19 @@ with right:
 g, tlcol = st.columns([3, 2], gap="large")
 with g:
     st.subheader("Evidence graph")
-    st.caption("Services → anomalies → log lines, left to right in time order. The root cause has the thick ring.")
+    st.caption("Services → anomalies → log lines. Links between anomalies say why they belong together and how "
+               "strongly (same VM/request id 0.95, same message type 0.8, same service 0.65, otherwise time order). "
+               "The root cause has the thick ring.")
     edge, font = t["axis"], t["ink"]
-    dot = ['digraph G {', 'rankdir=LR; bgcolor="transparent"; nodesep=0.25; ranksep=0.55; newrank=true;',
+    gedges = ((cx.get("graph") or {}).get("edges") or []) if isinstance(cx.get("graph"), dict) else []
+    dot = ['digraph G {', f'rankdir={"TB" if gedges else "LR"}; bgcolor="transparent"; nodesep=0.3; ranksep=0.5; newrank=true;',
            f'node [fontname="Segoe UI", fontsize=10, color="{edge}", fontcolor="{font}"]; '
            f'edge [color="{edge}", fontcolor="{t["ink2"]}", fontsize=9, arrowsize=0.6];']
+    for ge in gedges:  # labelled, weighted links: thicker = stronger reason to belong together
+        lab = str(ge.get("label") or "").replace('"', "'")
+        style = "solid" if ge.get("kind") in ("same id", "same message type") else "dashed"
+        dot.append(f'"a:{ge["from"]}" -> "a:{ge["to"]}" [label="{lab} ({float(ge["weight"]):.2f})", style={style}, '
+                   f'penwidth={0.8 + 2.4 * float(ge["weight"]):.2f}, color="{t["accent"] if style == "solid" else edge}"];')
     for svc in dict.fromkeys([root] + [e["service"] for e in tl]):
         isroot = svc == root
         label = svc + (DOT_NL + "root cause" if isroot else "")
@@ -138,14 +146,18 @@ with g:
         role = theme.SEVERITY[e.get("severity") or "low"][0]
         dot.append(f'"a:{e["anomaly_id"]}" [label="{e["anomaly_id"]}", shape=circle, fixedsize=true, width=0.75, '
                    f'color="{theme.STATUS[role][0]}", penwidth=2];')
-        dot.append(f'"s:{e["service"]}" -> "a:{e["anomaly_id"]}";')
-        if k:
+        first_of_svc = all(x["service"] != e["service"] for x in tl[:k])
+        dot.append(f'"s:{e["service"]}" -> "a:{e["anomaly_id"]}"'
+                   + ('' if first_of_svc or not gedges else ' [constraint=false, style=dotted]') + ';')
+        if k and not gedges:  # incidents from runs before the labelled graph existed
             gap = int((pd.Timestamp(e["ts"]) - pd.Timestamp(tl[k - 1]["ts"])).total_seconds())
             dot.append(f'"a:{tl[k - 1]["anomaly_id"]}" -> "a:{e["anomaly_id"]}" [style=dashed, label="then +{gap // 60} min"];')
         fl = e.get("first_line")
         if fl:
             dot.append(f'"l:{e["anomaly_id"]}" [label="{str(fl["file"])[:28]}:{fl["line"]}", shape=note, fontcolor="{t["ink2"]}"];')
             dot.append(f'"a:{e["anomaly_id"]}" -> "l:{e["anomaly_id"]}" [label="first line"];')
+            if gedges:
+                dot.append(f'{{rank=same; "a:{e["anomaly_id"]}"; "l:{e["anomaly_id"]}";}}')
     for dep in cx.get("dependencies") or []:
         if "→" in str(dep):
             u, rest = str(dep).split("→", 1)
@@ -155,8 +167,27 @@ with g:
     dot.append("}")
     with ui.card("graph"):
         st.graphviz_chart("\n".join(dot), width="stretch")
+    cands = cx.get("candidates") or []
+    if len(cands) > 1:
+        with ui.card("cands"):
+            ui.md("<div class='lp-rca-title'>Root-cause candidates, ranked</div>")
+            st.dataframe(pd.DataFrame([{"rank": n + 1, "anomaly": c["anomaly_id"], "service": c["service"],
+                                        "time": ui.ts(c["ts"]), "score": c["score"], "why": "; ".join(c["reasons"])}
+                                       for n, c in enumerate(cands)]),
+                         hide_index=True, width="stretch", row_height=ui.row_height(),
+                         column_config={"score": st.column_config.NumberColumn(format="%.2f"),
+                                        "why": st.column_config.TextColumn(width="large")})
+            top = cands[0]
+            same = top["service"] == root
+            ui.note((f"The highest-ranked anomaly, {top['anomaly_id']}, is in {top['service']}, the same service as "
+                     f"the root-cause rule picked, so both methods agree." if same else
+                     f"The ranking prefers {top['anomaly_id']} in {top['service']}, while the earliest-component rule "
+                     f"picked {root}: treat the root cause as uncertain and check both.")
+                    + " Score = 0.6 × relative anomaly score + 0.25 shared id + 0.15 same service as the first "
+                      "anomaly + up to 0.10 for being early + 0.10 for a never-seen message type.")
     with st.expander("Context (only what the evidence lines show)"):
-        st.dataframe(pd.DataFrame([{"field": k, "value": v if isinstance(v, str) else str(v)} for k, v in cx.items()]),
+        st.dataframe(pd.DataFrame([{"field": k, "value": v if isinstance(v, str) else str(v)} for k, v in cx.items()
+                                   if k not in ("candidates", "graph")]),
                      hide_index=True, width="stretch", row_height=ui.row_height())
 
 with tlcol:

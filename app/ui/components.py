@@ -171,6 +171,23 @@ def meter(value: float, role: str) -> str:
     return f'<div class="lp-meter" aria-label="score {pct:.0f} of 100"><div style="width:{pct:.0f}%;background:{color}"></div></div>'
 
 
+def page_header(title: str, subtitle: str = "") -> None:
+    """Every page starts the same way: the title, then one muted line saying what the page is for."""
+    st.title(title)
+    if subtitle:
+        md(f'<div class="lp-subhead">{subtitle}</div>')
+
+
+def card(key: str, height: int | None = None):
+    """A bordered container painted with the card surface, so charts and tables sit in it seamlessly."""
+    return st.container(border=True, key=f"card_{key}", height=height if height else "content")
+
+
+def split(left: str, right: str, ratio: str = "3fr 2fr") -> str:
+    """Two HTML cards side by side with equal heights (one column on narrow screens)."""
+    return f'<div class="lp-split" style="grid-template-columns:{ratio}">{left}{right}</div>'
+
+
 def empty(msg: str) -> None:
     md(f'<div class="lp-card lp-muted">{html.escape(msg)}</div>')
 

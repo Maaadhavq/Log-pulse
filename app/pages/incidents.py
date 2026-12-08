@@ -13,7 +13,8 @@ from ui import data, theme
 ss = st.session_state
 DOT_NL = chr(92) + "n"  # a line break inside a Graphviz label
 rid = data.run_id()
-st.title("Incidents")
+ui.page_header("Incidents", "Anomalies linked across services and time: what broke first, where it hurt, what it "
+               "touched, and what to do next (Day 2 correlation).")
 if not rid:
     ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
     st.stop()
@@ -43,7 +44,7 @@ with left:
     with st.container(height=760 if len(incs) > 4 else "content", border=False):
         for i in incs:
             sel = i["incident_id"] == ss["incident"]
-            with st.container(border=True):
+            with ui.card(f"inc_{i['incident_id']}"):
                 n_a = len(i.get("anomaly_ids") or [])
                 svcs = i.get("services") or []
                 status = (ui.badge("warning", "needs human review") if i.get("needs_review")
@@ -81,40 +82,40 @@ with right:
         impact += f" · {inst['count']} VM instance(s) in the evidence"
     if isinstance(cx.get("requests"), int) and cx["requests"]:
         impact += f" · {cx['requests']} request(s)"
-    ui.md(f"""<div class="lp-rca">
-<div class="lp-card"><h4>Root cause</h4><b>{html.escape(root)}</b><div class="lp-muted">first signal {html.escape(first.get('anomaly_id', '–'))}
-at {ui.ts(first.get('ts'))}<br>{html.escape(ui.nice_signal(first.get('signal')))}<br>confidence {float(i['confidence']):.2f}</div></div>
-<div class="arrow">→</div>
-<div class="lp-card"><h4>Critical failure</h4><b>{html.escape(worst.get('service', '–'))}</b> · {ui.severity_badge(worst.get('severity'))}
-<div class="lp-muted">{html.escape(worst.get('anomaly_id', '–'))} at {ui.ts(worst.get('ts'))}<br>{html.escape(ui.nice_signal(worst.get('signal')))}</div></div>
-<div class="arrow">→</div>
-<div class="lp-card"><h4>Impact</h4><b>{len(i.get('services') or [])} service(s), {len(i.get('anomaly_ids') or [])} anomalies</b>
-<div class="lp-muted">{html.escape(impact)}</div></div></div>""")
-    b = st.columns(3)
-    if first and b[0].button(f"Evidence: {first['anomaly_id']}", key="rca_root", icon=":material/description:", type="tertiary"):
-        ui.open_evidence("anomaly", first["anomaly_id"])
-    if worst and b[1].button(f"Evidence: {worst['anomaly_id']}", key="rca_crit", icon=":material/description:", type="tertiary"):
-        ui.open_evidence("anomaly", worst["anomaly_id"])
-    if b[2].button("Evidence: incident", key="rca_inc", icon=":material/description:", type="tertiary"):
-        ui.open_evidence("incident", i["incident_id"])
+    rca_h = 250 if theme.projector() else 206
+    rca = st.columns([1, 0.07, 1, 0.07, 1], vertical_alignment="center")
+    boxes = [
+        (rca[0], "Root cause", f"<b>{html.escape(root)}</b><div class='lp-muted'>first signal "
+         f"{html.escape(first.get('anomaly_id', '–'))} at {ui.ts(first.get('ts'))}<br>"
+         f"{html.escape(ui.nice_signal(first.get('signal')))}<br>confidence {float(i['confidence']):.2f}</div>",
+         ("anomaly", first.get("anomaly_id")), "rca_root"),
+        (rca[2], "Critical failure", f"<b>{html.escape(worst.get('service', '–'))}</b> {ui.severity_badge(worst.get('severity'))}"
+         f"<div class='lp-muted'>{html.escape(worst.get('anomaly_id', '–'))} at {ui.ts(worst.get('ts'))}<br>"
+         f"{html.escape(ui.nice_signal(worst.get('signal')))}</div>", ("anomaly", worst.get("anomaly_id")), "rca_crit"),
+        (rca[4], "Impact", f"<b>{len(i.get('services') or [])} service(s), {len(i.get('anomaly_ids') or [])} anomalies</b>"
+         f"<div class='lp-muted'>{html.escape(impact)}</div>", ("incident", i["incident_id"]), "rca_inc"),
+    ]
+    for col, title, body, target, key in boxes:
+        with col, ui.card(key, height=rca_h):
+            ui.md(f"<div class='lp-rca-title'>{title}</div>{body}")
+            if target[1] and st.button("Evidence", key=f"btn_{key}", icon=":material/description:", type="tertiary"):
+                ui.open_evidence(*target)
+    for col in (rca[1], rca[3]):
+        col.markdown("<div class='lp-arrow'>→</div>", unsafe_allow_html=True)
 
     # ---------------------------------------------------------------- summary: root cause, evidence, next steps
     act = ((after[0].get("actions") if after else None) or [{}])[0]
     fl = first.get("first_line") or {}
-    s = st.columns(3)
-    with s[0]:
-        ui.md(f"<div class='lp-card'><h4 style='margin:0;font-size:.9em;color:var(--lp-ink2)'>ROOT CAUSE</h4>"
-              f"{html.escape(root)} is the earliest anomalous component (confidence {float(i['confidence']):.2f}"
-              f"{', needs human review' if i.get('needs_review') else ''}).</div>")
-    with s[1]:
-        ui.md(f"<div class='lp-card'><h4 style='margin:0;font-size:.9em;color:var(--lp-ink2)'>EVIDENCE</h4>"
-              f"{len(tl)} anomalies; first line <span class='lp-mono'>{html.escape(str(fl.get('file', '–')))}:"
-              f"{fl.get('line', '–')}</span>; {html.escape(ui.nice_signal(first.get('signal')))}</div>")
-    with s[2]:
-        ui.md(f"<div class='lp-card'><h4 style='margin:0;font-size:.9em;color:var(--lp-ink2)'>NEXT STEPS</h4>"
-              + (f"{html.escape(act['action'])} (confidence {act.get('confidence')}, {html.escape(str(act.get('recovery_time')))}). "
-                 "Recommendation, human approval required." if act.get("action") else "needs human review: no playbook action matched")
-              + "</div>")
+    nxt = (f"{html.escape(act['action'])} (confidence {act.get('confidence')}, "
+           f"{html.escape(str(act.get('recovery_time')))}). Recommendation, human approval required."
+           if act.get("action") else "needs human review: no playbook action matched")
+    ui.md(ui.tile_grid([
+        f"<div class='lp-card'><div class='lp-rca-title'>Root cause</div>{html.escape(root)} is the earliest anomalous "
+        f"component (confidence {float(i['confidence']):.2f}{', needs human review' if i.get('needs_review') else ''}).</div>",
+        f"<div class='lp-card'><div class='lp-rca-title'>Evidence</div>{len(tl)} anomalies; first line "
+        f"<span class='lp-mono'>{html.escape(str(fl.get('file', '–')))}:{fl.get('line', '–')}</span>; "
+        f"{html.escape(ui.nice_signal(first.get('signal')))}</div>",
+        f"<div class='lp-card'><div class='lp-rca-title'>Next steps</div>{nxt}</div>"]))
     with st.expander("Narrative", expanded=not theme.projector()):
         st.write(i.get("narrative") or "")
         ui.md(ui.source_badge(i.get("narrative_source")))
@@ -152,7 +153,8 @@ with g:
             if f'"s:{u.strip()}"' in "".join(dot) and f'"s:{d_}"' in "".join(dot):
                 dot.append(f'"s:{u.strip()}" -> "s:{d_}" [label="shared request ids", color="{t["accent"]}"];')
     dot.append("}")
-    st.graphviz_chart("\n".join(dot), width="stretch")
+    with ui.card("graph"):
+        st.graphviz_chart("\n".join(dot), width="stretch")
     with st.expander("Context (only what the evidence lines show)"):
         st.dataframe(pd.DataFrame([{"field": k, "value": v if isinstance(v, str) else str(v)} for k, v in cx.items()]),
                      hide_index=True, width="stretch", row_height=ui.row_height())
@@ -175,7 +177,7 @@ with tlcol:
                       ("prediction", p["prediction_id"])))
     items.sort(key=lambda x: x[0])  # newest at the bottom
     for k, (when, agent, text, target) in enumerate(items):
-        with st.container(border=True):
+        with ui.card(f"tl_{k}"):
             ui.md(f"<span class='lp-muted'>{when.strftime('%H:%M:%S')}</span> {ui.chip(agent)}<br>{html.escape(text)}")
             if st.button("Evidence", key=f"tl_{k}", icon=":material/description:", type="tertiary"):
                 ui.open_evidence(*target)

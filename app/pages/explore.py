@@ -13,7 +13,7 @@ from ui import data, theme
 
 ss = st.session_state
 rid = data.run_id()
-st.title("Explore")
+ui.page_header("Explore", "What the logs are, what is in them, and which message patterns matter (Milestone 1).")
 if not rid:
     ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
     st.stop()
@@ -39,9 +39,7 @@ if any(x.get("format") == "bgl" for x in analysed):
     label_note = "<tr><td>labels</td><td>first column of each BGL line: <b>evaluation only</b>, never used by detection</td></tr>"
 for x in skipped:
     label_note += f"<tr><td>{html.escape(x['file'])}</td><td>{html.escape(str(x.get('note') or 'skipped'))}</td></tr>"
-c = st.columns([3, 2])
-with c[0]:
-    ui.md(f"""<div class="lp-card"><b>Dataset profile</b>
+profile_html = f"""<div class="lp-card"><div class="lp-card-title">Dataset profile</div>
 <table class="lp-kv" style="margin-top:6px">
 <tr><td>files</td><td>{len(analysed)} analysed{f', {len(skipped)} skipped' if skipped else ''}</td></tr>{fmt_rows}
 <tr><td>parse rate</td><td>{100 * pr:.1f} % of {int(run.get('n_lines') or 0):,} lines{ui.meter(100 * pr, 'good' if pr >= 0.9 else 'warning')}</td></tr>
@@ -50,17 +48,20 @@ with c[0]:
 <tr><td>services</td><td>{len(svcs)}: {html.escape(', '.join(svcs[:8]))}{' …' if len(svcs) > 8 else ''}</td></tr>
 <tr><td>hosts</td><td>{f'{len(hosts)}: ' + html.escape(', '.join(hosts[:5])) if hosts else 'not in these logs'}</td></tr>
 <tr><td>message types</td><td>{int(prof.get('n_templates') or len(data.templates(rid))):,} (Drain3 templates)</td></tr>
-{label_note}</table></div>""")
-with c[1]:
-    lv = prof.get("levels") or {}
-    tot = max(1, sum(lv.values()))
-    rows = "".join(f"<tr><td>{html.escape(k)}</td><td style='text-align:right'>{v:,}</td>"
-                   f"<td class='lp-muted' style='text-align:right'>{100 * v / tot:.2f} %</td></tr>"
-                   for k, v in sorted(lv.items(), key=lambda kv: -kv[1]))
-    guessed = int(prof.get("n_levels_guessed") or 0)
-    ui.md(f"<div class='lp-card'><b>Levels</b><table class='lp-kv' style='margin-top:6px;width:100%'>{rows}</table>"
-          + (f"<div class='lp-muted'>{guessed:,} levels guessed from words (no level field); guessed levels never vote</div>"
-             if guessed else "") + "</div>")
+{label_note}</table></div>"""
+lv = prof.get("levels") or {}
+tot = max(1, sum(lv.values()))
+lv_rows = "".join(f"<tr><td>{html.escape(k)}</td><td style='text-align:right'>{v:,}</td>"
+                  f"<td class='lp-muted' style='text-align:right'>{100 * v / tot:.2f} %</td>"
+                  f"<td style='width:45%'>{ui.meter(100 * v / tot, 'warning' if k in ('WARN', 'WARNING') else ('critical' if k in ('ERROR', 'FATAL') else 'good'))}</td></tr>"
+                  for k, v in sorted(lv.items(), key=lambda kv: -kv[1]))
+guessed = int(prof.get("n_levels_guessed") or 0)
+levels_html = (f"<div class='lp-card'><div class='lp-card-title'>Levels</div><table class='lp-kv' style='margin-top:6px;"
+               f"width:100%'>{lv_rows}</table>"
+               + (f"<div class='lp-muted'>{guessed:,} levels guessed from words (no level field); guessed levels never "
+                  f"vote</div>" if guessed else "<div class='lp-muted' style='margin-top:6px'>Levels as the programs wrote "
+                                              "them; WARN and ERROR drive the error-rate signals.</div>") + "</div>")
+ui.md(ui.split(profile_html, levels_html))
 
 # ---------------------------------------------------------------- volume by level
 st.subheader("Volume by level")
@@ -71,7 +72,8 @@ if not vol.empty and t0 is not None:
 if vol.empty:
     ui.empty("No lines in this range.")
 else:
-    hide_info = st.toggle("Hide INFO (show warnings and errors at their own scale)", key="hide_info")
+    vol_card = ui.card("volume")
+    hide_info = vol_card.toggle("Hide INFO (show warnings and errors at their own scale)", key="hide_info")
     piv = vol.pivot_table(index="t", columns="level", values="n", aggfunc="sum").fillna(0).sort_index()
     levels = [x for x in ("INFO", "WARN", "ERROR", "FATAL") if x in piv.columns and not (hide_info and x == "INFO")]
     other = [x for x in piv.columns if x not in ("INFO", "WARN", "ERROR", "FATAL")]
@@ -85,9 +87,9 @@ else:
                     marker=dict(color=theme.OTHER, line=dict(width=0)), hovertemplate="%{y:,}<extra>other</extra>")
     theme.plotly_layout(fig, height=260, title=f"Lines per {int(run.get('window_s') or 600)} s window")
     fig.update_layout(barmode="stack", bargap=0.15, legend=dict(traceorder="normal"))
-    st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+    vol_card.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
     if not theme.projector():
-        with st.expander("Table view"):
+        with vol_card.expander("Table view"):
             st.dataframe(piv.reset_index(), hide_index=True, width="stretch", row_height=ui.row_height())
 
 # ---------------------------------------------------------------- key events (each filters the patterns)
@@ -137,7 +139,8 @@ else:
     keep = list(range(len(starts)))
 total = float(tpl["n"].sum())
 span = (hi - lo) if lo is not None else None
-fc = st.columns([4, 3, 2], vertical_alignment="bottom")
+pat_card = ui.card("patterns")
+fc = pat_card.columns([4, 3, 2], vertical_alignment="bottom")
 query = fc[0].text_input("Search patterns", key="pattern_query", placeholder="text or regex, e.g. timed out; level:ERROR")
 order_by = fc[1].segmented_control("Sort", ["Most lines", "Newest", "Errors first"], default="Most lines",
                                    key="pattern_sort")
@@ -163,9 +166,9 @@ if order_by == "Newest":
 elif order_by == "Errors first":
     df = df.assign(_r=df["level"].map(lambda x: rank.get(str(x).upper(), 9))).sort_values(["_r", "lines"],
                                                                                          ascending=[True, False])
-st.caption(f"{len(df)} of {len(tpl)} patterns · NEW = first seen in the last 40 % of the timeline · placeholders "
-           "like <*> and <NUM> stand for the values that vary")
-ev = st.dataframe(df[["id", "pattern", "level", "lines", "share", "volume", "first seen", "last seen", "new"]],
+pat_card.caption(f"{len(df)} of {len(tpl)} patterns · NEW = first seen in the last 40 % of the timeline · placeholders "
+                 "like <*> and <NUM> stand for the values that vary")
+ev = pat_card.dataframe(df[["id", "pattern", "level", "lines", "share", "volume", "first seen", "last seen", "new"]],
                   hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row", key="patterns",
                   row_height=ui.row_height(), height=min(520, 40 + ui.row_height() * len(df)),
                   column_config={

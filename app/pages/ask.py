@@ -15,7 +15,8 @@ from ui import data, theme
 
 ss = st.session_state
 rid = data.run_id()
-st.title("Ask LogPulse")
+ui.page_header("Ask LogPulse", "Ask about these logs in plain words. Every answer cites the anomaly, incident, "
+               "prediction and log line behind it, and it never executes anything.")
 if not rid:
     ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
     st.stop()
@@ -29,8 +30,7 @@ CHIPS = [f"Why is {top} at risk?", "What should I do now?", "What changed before
 prov = llm.provider()
 mode = (ui.badge("good", "Claude answers open questions with read-only tools") if prov == "anthropic"
         else ui.chip("Rules answers (LLM off): same facts, worded by rules"))
-ui.md(f"<div class='lp-muted'>Answers come only from this run's stored facts and cite the anomaly, incident, "
-      f"prediction and log line behind them. It recommends; it never executes. {mode}</div>")
+ui.md(f"<div style='margin:-0.4rem 0 0.6rem 0'>{mode}</div>")
 
 
 def _chip() -> None:
@@ -41,11 +41,12 @@ def _chip() -> None:
 
 
 ss.setdefault("chat", [])
-c = st.columns([8, 1], vertical_alignment="bottom")
-c[0].pills("Suggested questions", CHIPS, selection_mode="single", key="ask_chip", on_change=_chip)
-if c[1].button("Clear", icon=":material/delete_sweep:", disabled=not ss["chat"]):
-    ss["chat"] = []
-    st.rerun()
+if ss["chat"]:
+    c = st.columns([8, 1], vertical_alignment="bottom")
+    c[0].pills("Suggested questions", CHIPS, selection_mode="single", key="ask_chip", on_change=_chip)
+    if c[1].button("Clear", icon=":material/delete_sweep:"):
+        ss["chat"] = []
+        st.rerun()
 typed = st.chat_input("Ask about these logs, e.g. \"What changed before the spike?\"")
 question = typed or ss.pop("pending_q", None)
 if question:
@@ -73,9 +74,20 @@ def citations(r: dict) -> list[tuple[str, str, str]]:
     return out[:8]
 
 
+NOTES = ["risk score, the drivers behind it and the evidence", "the recommended actions, for a human to approve",
+         "message types that rose just before the sharpest spike", "anomalies, risk and evidence in one answer",
+         "the earliest anomalous component and its first log line", "when the first anomaly stood out"]
 if not ss["chat"]:
-    ui.empty("Pick a suggested question or type your own. Try a trap too: an unknown service, a future date, or "
-             "\"delete the logs\": it refuses or says it needs human review.")
+    st.markdown("**Start with a question**")
+    sc = st.columns(3)
+    for k, q_ in enumerate(CHIPS):
+        with sc[k % 3], ui.card(f"starter_{k}", height=150 if theme.projector() else 124):
+            ui.md(f"<div class='lp-card-title'>{html.escape(q_)}</div><div class='lp-muted'>{NOTES[k]}</div>")
+            if st.button("Ask", key=f"starter_btn_{k}", icon=":material/arrow_forward:", type="tertiary"):
+                ss["pending_q"] = q_
+                st.rerun()
+    ui.md("<div class='lp-muted' style='margin-top:6px'>Traps are handled too: an unknown service, a future date or "
+          "\"delete the logs\" get a refusal or \"needs human review\".</div>")
 for k, turn in enumerate(ss["chat"]):
     r = turn["r"]
     with st.chat_message("user"):

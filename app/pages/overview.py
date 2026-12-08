@@ -12,7 +12,7 @@ from ui import data, runner, theme
 
 ss = st.session_state
 rid = data.run_id()
-st.title("Overview")
+ui.page_header("Overview", "Is anything wrong, where, how bad, how soon, and why: the whole run on one screen.")
 if not rid:
     ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline, or send logs to the live API.")
     st.stop()
@@ -94,7 +94,8 @@ grid = st.columns(len(tiles) if 1 <= len(tiles) <= 5 else 4)  # up to 5 services
 for k, (_, s, worst, sa, p) in enumerate(tiles[:16]):
     sw = w[w["service"] == s].sort_values("window_start") if not w.empty else w
     p95 = sw["p95_latency_ms"].dropna() if not sw.empty else pd.Series(dtype=float)
-    with grid[k % len(grid)].container(border=True, height=CARD_H):
+    with grid[k % len(grid)]:
+      with ui.card(f"svc_{k}", height=CARD_H):
         ui.md(f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
               f'<b><span style="color:{data.color_of(s, rid)}">■</span> {html.escape(s)}</b>'
               f'{ui.badge(worst, theme.STATUS[worst][2])}</div>')

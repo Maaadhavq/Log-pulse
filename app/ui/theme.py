@@ -157,6 +157,17 @@ html, body, [data-testid="stAppViewContainer"] {{ font-size:{base}px; }}
 @media (max-width: 640px) {{ .lp-grid.n6, .lp-grid.n5, .lp-grid.n4, .lp-grid.n7 {{ grid-template-columns: 1fr; }} }}
 .lp-tile {{ display: flex; flex-direction: column; gap: 2px; min-height: {base * 9:.0f}px; }}
 .lp-tile .lp-spark {{ margin-top: auto; padding-top: 8px; }}
+.lp-subhead {{ color: var(--lp-ink2); margin: -0.4rem 0 1rem 0; max-width: 1000px; }}
+div[class*="st-key-card_"] {{ background: var(--lp-surface); }}
+.lp-split {{ display: grid; gap: 12px; align-items: stretch; margin: 2px 0 12px 0; }}
+.lp-split > .lp-card {{ height: 100%; box-sizing: border-box; }}
+@media (max-width: 1000px) {{ .lp-split {{ grid-template-columns: 1fr !important; }} }}
+.lp-grid.n3 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+@media (max-width: 1000px) {{ .lp-grid.n3 {{ grid-template-columns: 1fr; }} }}
+.lp-card-title {{ font-weight: 600; color: var(--lp-ink); margin-bottom: 2px; }}
+.lp-rca-title {{ font-size: {base - 2}px; color: var(--lp-ink2); font-weight: 700; text-transform: uppercase;
+  letter-spacing: .05em; margin-bottom: 4px; }}
+.lp-arrow {{ text-align: center; color: var(--lp-ink2); font-size: {base + 8}px; }}
 .lp-pipe .stage {{ display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
   min-height: {base * 8.5:.0f}px; }}
 </style>"""

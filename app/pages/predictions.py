@@ -15,7 +15,8 @@ from ui import data, theme
 
 ss = st.session_state
 rid = data.run_id()
-st.title("Predictions")
+ui.page_header("Predictions", "Which service is heading for trouble, how soon, why, and what to do about it. "
+               "Approving only records your decision.")
 if not rid:
     ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
     st.stop()
@@ -41,7 +42,7 @@ cc = st.columns(min(4, len(cards)))
 for k, p in enumerate(cards[:8]):
     role = theme.RISK[p["risk"]][0]
     d = p.get("drivers") or {}
-    with cc[k % len(cc)].container(border=True, height=250 if theme.projector() else 204):
+    with cc[k % len(cc)], ui.card(f"pc_{k}", height=250 if theme.projector() else 204):
         ui.md(f"<b><span style='color:{data.color_of(p['service'], rid)}'>■</span> {html.escape(p['service'])}</b> "
               f"<span class='lp-muted'>{p['prediction_id']}</span><br>{ui.risk_badge(p['risk'])}"
               f"<div style='display:flex;justify-content:space-between'><span class='lp-muted'>risk score</span>"
@@ -68,7 +69,8 @@ head[0].markdown(f"{score_badge} <b>{html.escape(p['service'])}</b> · as of {ht
                  f"{html.escape(eta_text(p))} {pats}"
                  + (" " + ui.badge("warning", "needs human review") if p.get("needs_review") else ""),
                  unsafe_allow_html=True)
-if head[1].button("Evidence", icon=":material/description:", key="pred_ev"):
+if head[1].container(horizontal=True, horizontal_alignment="right").button(
+        "Evidence", icon=":material/description:", key="pred_ev"):
     ui.open_evidence("prediction", pid)
 
 # forecast: actual (solid) + linear forecast (dashed) + widening band (slope ± 1 standard error) + threshold
@@ -101,7 +103,8 @@ else:
                       annotation_font=dict(color=t["ink2"], size=11))
         theme.plotly_layout(fig, height=290, title=f"{ui.METRIC_LABEL.get(m, m)} (R² {tr.get('r2')}, "
                                                     f"{tr.get('confidence', 'low')} confidence)")
-        figs[k].plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+        with figs[k], ui.card(f"fc_{k}"):
+            st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
 
 # ---------------------------------------------------------------- why and what next
 left, right = st.columns([2, 3], gap="large")
@@ -124,7 +127,7 @@ with right:
     decisions = data.approvals(rid)
     for k, a in enumerate(p.get("actions") or []):
         rec = decisions.get((pid, a["action"]))
-        with st.container(border=True):
+        with ui.card(f"act_{k}"):
             row = st.columns([4, 1.5, 1.5], vertical_alignment="center")
             row[0].markdown(f"**{a['action']}**  \n<span class='lp-muted'>confidence {a.get('confidence')} · impact: "
                             f"{html.escape(str(a.get('impact')))} · recovery: {html.escape(str(a.get('recovery_time')))}</span>",

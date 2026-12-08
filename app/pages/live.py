@@ -13,9 +13,8 @@ from ui import components as ui
 from ui import data
 
 API_URL = os.environ.get("LOGPULSE_API_URL", "http://127.0.0.1:8000").rstrip("/")
-st.title("Live stream")
-st.caption(f"Log shippers POST lines to {API_URL}/api/logs; all four agents re-run on everything received every few "
-           "seconds and this dashboard follows the newest run.")
+ui.page_header("Live stream", f"Log shippers send lines to {API_URL}/api/logs; all four agents re-run on everything "
+               "received every few seconds, and the dashboard follows the newest run.")
 
 
 def get(path: str):

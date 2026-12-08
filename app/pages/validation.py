@@ -13,7 +13,8 @@ from logpulse.settings import artifacts_dir
 from ui import components as ui
 from ui import data, theme
 
-st.title("Validation")
+ui.page_header("Validation", "How well it works: accuracy on labelled failures, the injected failure scenarios, and "
+               "the stress test. Every number comes from a saved run.")
 rid = data.run_id()
 SCEN = {"S1": "Errors ramp up before a failure", "S2": "RAM climbs before a slowdown",
         "S3": "Errors in several services, root cause in one", "S4": "Latency spike before an outage",

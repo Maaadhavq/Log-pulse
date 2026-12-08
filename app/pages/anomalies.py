@@ -14,7 +14,8 @@ from ui import data, theme
 
 ss = st.session_state
 rid = data.run_id()
-st.title("Anomalies")
+ui.page_header("Anomalies", "What looked abnormal, where and when, which detectors agreed, and the log lines that "
+               "prove it (Milestone 2). Click a lane or a row for the evidence.")
 if not rid:
     ui.empty("No analysed run yet. Pick a dataset in the top bar and press Run pipeline.")
     st.stop()
@@ -25,8 +26,6 @@ allr = [a for a in data.anomalies(rid) if data.keep_anomaly(a, rid)]
 real = [a for a in allr if not a.get("is_normal_spike")]
 w = data.scoped_windows(rid)
 order = [s for s in data.services(rid) if not data.svc_filter() or s in data.svc_filter()]
-st.caption("An anomaly needs two or more detectors to agree (or one very strong signal). Darker lanes on light, "
-           "lighter lanes on dark = higher score (detectors agreeing + strength of the strongest signal).")
 
 if not real:
     ui.empty("No anomalies in this range. The baseline looks normal.")
@@ -68,8 +67,11 @@ if real and not w.empty:
     fig.update_yaxes(showgrid=False, autorange="reversed", type="category")
     step = max(1, len(labels) // 9)
     fig.update_xaxes(type="category", tickmode="array", tickvals=labels[::step], ticktext=labels[::step], tickangle=0)
-    ev = st.plotly_chart(fig, width="stretch", theme=None, on_select="rerun", selection_mode="points", key="swim",
-                         config={"displaylogo": False})
+    swim_card = ui.card("swim")
+    ev = swim_card.plotly_chart(fig, width="stretch", theme=None, on_select="rerun", selection_mode="points",
+                                key="swim", config={"displaylogo": False})
+    swim_card.caption("Score = detectors that agree + strength of the strongest signal. An anomaly needs two or more "
+                      "detectors (or one very strong signal).")
     pts = (ev.selection.get("points") if ev and getattr(ev, "selection", None) else None) or []
     if pts:
         cd = pts[0].get("customdata")
@@ -84,7 +86,8 @@ METRICS = {"error_rate": "Error rate", "n_logs": "Log volume", "p95_latency_ms":
 have = [m for m in METRICS if not w.empty and w[m].notna().any() and (w[m].fillna(0) != 0).any()]
 counts = pd.Series([a["service"] for a in real]).value_counts() if real else pd.Series(dtype=int)
 default_svc = counts.index[0] if len(counts) else (order[0] if order else None)
-c = st.columns([2, 3])
+band_card = ui.card("band")
+c = band_card.columns([2, 3], vertical_alignment="bottom")
 svc = c[0].selectbox("Service", order, index=order.index(default_svc) if default_svc in order else 0, key="band_svc")
 met = c[1].segmented_control("Metric", have, format_func=lambda m: METRICS[m], default=have[0] if have else None,
                              key="band_metric")
@@ -137,16 +140,17 @@ if svc and met and not w.empty:
     theme.plotly_layout(fig, height=300, title=f"{svc}: {METRICS[met]}")
     if met == "error_rate":
         fig.update_yaxes(tickformat=".1%")
-    st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+    band_card.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
     if not theme.projector():
-        with st.expander("Table view"):
+        with band_card.expander("Table view"):
             st.dataframe(sw[["window_start", "window_end", met, "in_baseline"]], hide_index=True, width="stretch",
                          row_height=ui.row_height())
 
 # ---------------------------------------------------------------- the anomaly table
 st.subheader("Anomalies")
-show = st.segmented_control("Show", ["Real anomalies", "Normal spikes", "All"], default="Real anomalies",
-                            key="anom_show")
+table_card = ui.card("anom_table")
+show = table_card.segmented_control("Show", ["Real anomalies", "Normal spikes", "All"], default="Real anomalies",
+                                    key="anom_show")
 rows = [a for a in allr if show == "All" or (show == "Normal spikes") == bool(a.get("is_normal_spike"))]
 if not rows:
     ui.empty("No anomalies in this range. The baseline looks normal." if show != "Normal spikes"
@@ -171,8 +175,8 @@ table = pd.DataFrame([{
     "verdict": "normal spike" if a.get("is_normal_spike") else "real anomaly",
     "review": "needs human review" if a.get("needs_review") else "",
     "evidence": len(a.get("evidence_line_nos") or [])} for a in rows])
-ev = st.dataframe(table, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
-                  key="anom_table", row_height=ui.row_height(), height=min(560, 40 + ui.row_height() * len(table)),
+ev = table_card.dataframe(table, hide_index=True, width="stretch", on_select="rerun", selection_mode="single-row",
+                          key="anom_table", row_height=ui.row_height(), height=min(560, 40 + ui.row_height() * len(table)),
                   column_config={"detectors": st.column_config.ListColumn("detectors"),
                                  "score": st.column_config.NumberColumn("score", format="%.2f"),
                                  "evidence": st.column_config.NumberColumn("evidence lines")})
@@ -182,9 +186,9 @@ if sel:
     if ss.get("anom_opened") != aid:
         ss["anom_opened"] = aid
         ui.open_evidence("anomaly", aid)
-    elif st.button(f"Open evidence for {aid}", icon=":material/description:"):
+    elif table_card.button(f"Open evidence for {aid}", icon=":material/description:"):
         ui.open_evidence("anomaly", aid)
 else:
     ss["anom_opened"] = None
-    st.caption("Click a row to open its evidence: signals, every detector vote, the real log lines, and what's "
-               "different from the normal period.")
+    table_card.caption("Click a row to open its evidence: signals, every detector vote, the real log lines, and "
+                       "what's different from the normal period.")

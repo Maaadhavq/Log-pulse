@@ -148,6 +148,10 @@ def _overview(q, svc, question):
     return facts, " ".join(parts), [a["anomaly_id"] for a in anoms] + [p["prediction_id"] for p in preds], needs
 
 
+def _basis(a: dict) -> str:
+    return "".join(f"; {k}: {a[f]}" for k, f in (("why", "basis"), ("risk of acting", "risk_of_action")) if a.get(f))
+
+
 def _what_to_do(q, svc, question):
     preds = [p for p in ([tools.get_prediction(q, svc)] if svc else tools.predictions(q, 3)) if p]
     if preds:
@@ -157,7 +161,7 @@ def _what_to_do(q, svc, question):
         text = (f"For {p['service']} ({RISK.get(p['risk'], p['risk'])} risk, score {_num(p['risk_score'], '.0f')}, "
                 f"as of {(p.get('drivers') or {}).get('as_of')}): "
                 + "; ".join(f"{i + 1}) {a['action']} (confidence {_num(a.get('confidence'), '.2f')}, impact: "
-                            f"{a.get('impact')}, recovery: {a.get('recovery_time')})" for i, a in enumerate(acts[:3]))
+                            f"{a.get('impact')}, recovery: {a.get('recovery_time')}{_basis(a)})" for i, a in enumerate(acts[:3]))
                 + ". I recommend; a human approves and runs any action.")
         return facts, text, [p["prediction_id"]], bool(p.get("needs_review"))
     anoms = tools.top_anomalies(q, svc, 3)
@@ -173,7 +177,7 @@ def _what_to_do(q, svc, question):
     a0 = anoms[0]
     text = (f"Based on {a0['anomaly_id']} in {a0['service']} ({_signal_text(a0)}): "
             + "; ".join(f"{i + 1}) {a['action']} (confidence {_num(a.get('confidence'), '.2f')}, impact: "
-                        f"{a.get('impact')}, recovery: {a.get('recovery_time')})" for i, a in enumerate(acts[:3]))
+                        f"{a.get('impact')}, recovery: {a.get('recovery_time')}{_basis(a)})" for i, a in enumerate(acts[:3]))
             + ". I recommend; a human approves and runs any action.")
     needs = all(a.get("pattern") == "default" for a in acts) or bool(a0.get("needs_review"))
     return facts, text, [a["anomaly_id"] for a in anoms], needs

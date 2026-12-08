@@ -188,6 +188,12 @@ def split(left: str, right: str, ratio: str = "3fr 2fr") -> str:
     return f'<div class="lp-split" style="grid-template-columns:{ratio}">{left}{right}</div>'
 
 
+def note(text: str, where=None) -> None:
+    """One plain-English line under a chart: what the reader should take from it (idea from Parit's web app)."""
+    (where or st).markdown(f'<div class="lp-note"><b>What this tells us:</b> {html.escape(text)}</div>',
+                           unsafe_allow_html=True)
+
+
 def empty(msg: str) -> None:
     md(f'<div class="lp-card lp-muted">{html.escape(msg)}</div>')
 
@@ -263,6 +269,38 @@ def _what_is_different(service, t0, t1, rid: str) -> None:
                        for v in df["v"].head(5)))
 
 
+def _detector_bars(a: dict, rid: str) -> None:
+    """How unusual this anomaly looked to each detector: its score as a percentile of the same detector's scores in
+    every window of that service (scores differ in scale, percentiles don't). Filled = the detector voted."""
+    votes = a.get("votes") or {}
+    ws = data.window_scores(rid)
+    if a.get("scope") != "window" or ws.empty:
+        return
+    sw = ws[ws["service"] == a["service"]]
+    if len(sw) < 5:
+        return
+    t = theme.tokens()
+    rows = []
+    for d in ("D1", "D2", "D3", "D4"):
+        v = votes.get(d) or {}
+        col = sw[f"{d.lower()}_score"].astype(float)
+        score = float(v.get("score") or 0.0)
+        pct = 100.0 * float((col < score).mean() + 0.5 * (col == score).mean()) if score > 0 else 0.0
+        rows.append((f"{d} {theme.DETECTORS.get(d, '')}", pct, bool(v.get("fired")), score))
+    fig = go.Figure(go.Bar(
+        y=[r[0] for r in rows], x=[r[1] for r in rows], orientation="h",
+        marker=dict(color=[t["accent"] if r[2] else t["axis"] for r in rows]),
+        text=[f"{r[1]:.0f}th pct · {'voted' if r[2] else 'no vote'}" for r in rows], textposition="auto",
+        customdata=[r[3] for r in rows], hovertemplate="%{y}: raw score %{customdata:.3g}<extra></extra>"))
+    theme.plotly_layout(fig, height=190, title="How unusual each detector found it", unified=False)
+    fig.update_xaxes(range=[0, 100], ticksuffix="", title_text="percentile among this service's windows")
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+    n = sum(r[2] for r in rows)
+    note(f"{n} of 4 window detectors voted; a bar near 100 means this window was among the most unusual this "
+         f"service had for that detector, even if it did not cross the detector's own alarm level.")
+
+
 @st.dialog("Evidence", width="large", position="right")
 def evidence_drawer(kind: str, ident: str) -> None:
     rid = data.run_id()
@@ -290,6 +328,7 @@ def evidence_drawer(kind: str, ident: str) -> None:
                                             "z-score": s.get("z")} for s in sig]), hide_index=True, width="stretch")
             else:
                 st.caption("No metric signal: this anomaly comes from message types (see the detector votes).")
+            _detector_bars(a, rid)
             st.dataframe(pd.DataFrame([{"detector": f"{k} {theme.DETECTORS.get(k, '')}",
                                         "voted": "yes" if v.get("fired") else "no", "score": v.get("score"),
                                         "reason": v.get("reason") or ""} for k, v in (a.get("votes") or {}).items()]),

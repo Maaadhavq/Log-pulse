@@ -15,6 +15,7 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from . import store
@@ -30,6 +31,43 @@ def _prf(tp: int, fp: int, fn: int) -> dict:
     r = tp / (tp + fn) if tp + fn else 0.0
     f = 2 * p * r / (p + r) if p + r else 0.0
     return {"tp": tp, "fp": fp, "fn": fn, "precision": round(p, 3), "recall": round(r, 3), "f1": round(f, 3)}
+
+
+def bootstrap_ci(pred: list[bool], truth: list[bool], n: int = 500, seed: int = 0) -> dict | None:
+    """95% intervals for precision / recall / F1 by resampling the scored items (windows or sessions) with
+    replacement. Only when there are >= 10 labelled positives; fewer gives intervals too wide to mean anything."""
+    p, t = np.asarray(pred, bool), np.asarray(truth, bool)
+    if t.sum() < 10 or len(p) == 0:
+        return None
+    rng = np.random.default_rng(seed)
+    tp_i, fp_i, fn_i = p & t, p & ~t, ~p & t
+    stats = []
+    for _ in range(n):
+        idx = rng.integers(0, len(p), len(p))
+        tp, fp, fn = tp_i[idx].sum(), fp_i[idx].sum(), fn_i[idx].sum()
+        pr = tp / (tp + fp) if tp + fp else 0.0
+        rc = tp / (tp + fn) if tp + fn else 0.0
+        stats.append((pr, rc, 2 * pr * rc / (pr + rc) if pr + rc else 0.0))
+    lo, hi = np.percentile(np.array(stats), [2.5, 97.5], axis=0)
+    return {k: [round(float(lo[i]), 3), round(float(hi[i]), 3)] for i, k in enumerate(("precision", "recall", "f1"))}
+
+
+def time_slices(times: list, pred: list[bool], truth: list[bool], k: int = 8) -> list[dict]:
+    """Items, flagged and labelled-anomalous counts in k equal time slices (is the detector busy where the labels are?)."""
+    if not times:
+        return []
+    ts = pd.to_datetime(pd.Series(times))
+    t0, t1 = ts.min(), ts.max()
+    span = (t1 - t0) / k if t1 > t0 else pd.Timedelta(seconds=1)
+    sl = ((ts - t0) / span).astype(int).clip(upper=k - 1)
+    df = pd.DataFrame({"slice": sl, "pred": pred, "truth": truth})
+    out = []
+    for i in range(k):
+        part = df[df["slice"] == i]
+        out.append({"slice": i + 1, "start": str(t0 + i * span), "items": int(len(part)),
+                    "flagged": int(part["pred"].sum()), "labelled": int(part["truth"].sum()),
+                    "flagged_rate": round(float(part["pred"].mean()), 4) if len(part) else 0.0})
+    return out
 
 
 def _label_files(input_path: Path, explicit: str | None) -> list[Path]:
@@ -81,6 +119,13 @@ def eval_sessions(q, labels: set[str]) -> dict:
            "session_level": _prf(len(by_session & truth), len(by_session - truth), len(truth - by_session)),
            "normal_sessions_flagged": f"{len(by_session - truth)} of {len(ids) - len(truth)}",
            "missed": sorted(truth - by_session), "false_positives": sorted(by_session - truth)}
+    order = sessions.sort_values("start_ts")
+    pv = [x in by_session for x in order["session_id"]]
+    tv = [x in truth for x in order["session_id"]]
+    out["ci95"] = bootstrap_ci(pv, tv)
+    out["time_slices"] = time_slices(list(order["start_ts"]), pv, tv)
+    out["detector_benchmark_note"] = ("per-detector scores are stored per window, not per session, so a "
+                                      "detector-alone score is not available for session labels")
     if truth and not a.empty:
         # an anomaly is only *known* once its evidence is complete: a window anomaly when its first window closes
         # (consecutive anomalous windows are merged into one anomaly, so window_end can be much later), a session
@@ -134,7 +179,21 @@ def eval_lines(q, run: pd.Series) -> list[dict]:
         split = {name: _prf(len(half(pred & truth, first)), len(half(pred - truth, first)),
                             len(half(truth - pred, first)))
                  for name, first in (("first_half", True), ("second_half", False))}
+        # each detector on its own vs the fused result, on the same windows (window_scores)
+        bench = {"fused (LogPulse)": _prf(len(pred & truth), len(pred - truth), len(truth - pred))}
+        ws = q("SELECT * FROM window_scores")
+        if not ws.empty:
+            ws["bucket"] = (ws["window_start"] - pd.Timestamp(0)) // pd.Timedelta(milliseconds=1) // wms
+            for d, name in (("d1", "D1 z-score"), ("d2", "D2 new template"), ("d3", "D3 PCA"), ("d4", "D4 IForest")):
+                cells = set(zip(ws.loc[ws[f"{d}_fired"].fillna(False).astype(bool), "service"],
+                                ws.loc[ws[f"{d}_fired"].fillna(False).astype(bool), "bucket"])) & windows
+                bench[name] = _prf(len(cells & truth), len(cells - truth), len(truth - cells))
+        cells_sorted = sorted(windows, key=lambda c: c[1])
+        pv = [c in pred for c in cells_sorted]
+        tv = [c in truth for c in cells_sorted]
+        times = [pd.Timestamp(0) + pd.Timedelta(milliseconds=int(c[1]) * wms) for c in cells_sorted]
         results.append({
+            "detector_benchmark": bench, "ci95": bootstrap_ci(pv, tv), "time_slices": time_slices(times, pv, tv),
             "time_split": split,
             "file": sf, "lines": len(ev), "alert_lines": len(labels),
             "alert_lines_mapped": len(alerts), "alert_codes": pd.Series(list(labels.values())).value_counts().to_dict()

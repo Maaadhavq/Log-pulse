@@ -44,6 +44,16 @@ correlation:
 risk:
   high: 70
   medium: 40
+  # The score is the sum of these parts: each part = weight x a value from 0 to 1, so the parts add up to the
+  # score and the weights add up to 100. Idea from Parit's repo (weighted parts with a reason for each weight).
+  weights:
+    recent_anomalies: {weight: 35, why: "what the detectors confirmed in the last 6 windows is the strongest evidence we have"}
+    persistence: {weight: 15, why: "a problem that keeps coming back window after window is less likely to be a blip"}
+    trend: {weight: 15, why: "a metric heading for its alarm level is the only forward-looking signal; weak fits count less"}
+    recurrence: {weight: 10, why: "the same kind of anomaly seen earlier on this service suggests a pattern, not a one-off"}
+    critical: {weight: 10, why: "a high-severity anomaly or a never-seen FATAL message needs attention whatever else is true"}
+    blast_radius: {weight: 10, why: "an incident touching more services, VMs, requests or blocks hurts more if it gets worse"}
+    precursors: {weight: 5, why: "messages that came before earlier incidents; learned on the first half only, so weighted low"}
 
 llm:                     # LLM_PROVIDER=anthropic in .env turns it on; none = rules text only
   model: claude-opus-5-5  # override with LLM_MODEL in .env

@@ -129,6 +129,15 @@ def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> i
     strong = rows["D2_strong"].fillna(False).astype(bool) if "D2_strong" in rows else False
     rows["is_anom"] = (n_votes >= min_votes) | (rows["d1_effective"] & (rows["D1_score"] >= zext)) | strong
 
+    ws = pd.DataFrame({"service": rows["service"], "window_start": rows["window_start"],
+                       "window_end": rows["window_end"], "n_votes": n_votes.astype(int),
+                       "is_anomaly": rows["is_anom"].astype(bool)})
+    for d in ("D1", "D2", "D3", "D4"):
+        ws[f"{d.lower()}_score"] = rows[f"{d}_score"].astype(float) if f"{d}_score" in rows else 0.0
+        ws[f"{d.lower()}_fired"] = (rows["d1_effective"] & rows["D1_fired"]) if d == "D1" else             (rows[f"{d}_fired"].astype(bool) if f"{d}_fired" in rows else False)
+    ctx.con.execute("DELETE FROM window_scores")
+    store.insert_df(ctx.con, "window_scores", ws.reset_index(drop=True))
+
     window_s = float(det["window_s"])
     texts = det["texts"]
     records = []
@@ -144,6 +153,8 @@ def fuse_and_store(ctx, det: dict, extra_records: list[dict] | None = None) -> i
         ev = evidence.collect(ctx.con, svc, t0, t1, new_t + resid_t, signals, window_s,
                               int(cfg["evidence"]["min_lines"]), int(cfg["evidence"]["max_lines"]))
         is_strong = bool(rows.loc[idx, "D2_strong"].any()) if "D2_strong" in rows else False
+        if is_strong:
+            votes["D2"]["strong"] = True  # never-seen FATAL message type (the Prediction Agent's critical part)
         review, why = verifier.evidence_gate(len(ev), len(fired), max_z, cfg, strong=is_strong)
         n_det = len(fired)
         severity = "high" if n_det >= 3 or max_z >= 10 else ("medium" if n_det == 2 or max_z >= zext or is_strong

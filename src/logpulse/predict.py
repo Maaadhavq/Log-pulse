@@ -1,12 +1,17 @@
 """Prediction Agent tools (CLAUDE.md §4): risk score H/M/L, time to threshold, why, and what next.
 
-Risk 0-100 is a sum of explainable parts, each listed in `drivers`:
-  recent anomalies   severity points (high 25, medium 15, low 8) in the last 6 windows, max 50
-  persistence        share of the last 6 windows that were anomalous, max 20
-  trend              a metric rising towards its alarm level (the D1 threshold), max 20 (20 if R^2 >= 0.5 and
-                     ETA <= 6 h, 10 if R^2 >= 0.5, 5 if the fit is weak: "low confidence")
-  precursors         templates over-represented before earlier incidents (learned on the first half only), 10
-  spread             an incident involving 2+ services at that time, 10
+Risk 0-100 is a sum of 7 weighted parts (weights and the reason for each in config/settings.yaml, risk.weights,
+summing to 100). Each part = weight x a value from 0 to 1, so the parts listed in `drivers.factors` add up exactly
+to the score:
+  recent anomalies   severity points (high 25, medium 15, low 8) in the last 6 windows / 50, capped at 1
+  persistence        share of the last 6 windows that were anomalous
+  trend              a metric rising towards its alarm level (the D1 threshold): 1 if R^2 >= 0.5 and ETA <= 6 h,
+                     0.5 if R^2 >= 0.5, 0.25 if the fit is weak ("low confidence")
+  recurrence         earlier anomalies on this service with the same signal: log(1+n) / log(1+20), capped at 1
+  critical           1 if a recent anomaly is high severity or has a never-seen FATAL message type (strong D2)
+  blast radius       the widest incident this service is in: 0.6 x (services - 1) / 2 + 0.4 x log(1+entities) /
+                     log(1+20), where entities = VMs + requests named in its evidence lines (each term capped at 1)
+  precursors         templates over-represented before earlier incidents (learned on the first half only)
 High >= 70, Medium 40-69, Low < 40. Predictions are made for every service as of the end of the logs, and for
 each incident's root service as of the incident's end. We recommend; a human approves every action.
 """
@@ -27,7 +32,11 @@ RISK_PATTERNS = {"error_rate": "error spike", "n_error": "error spike", "rate_5x
                  "log_volume": "volume change"}
 FLOORS = {"error_rate": 0.01, "ram_pct": 1.0, "disk_pct": 1.0, "vcpu_pct": 1.0}
 SEV_POINTS = {"high": 25, "medium": 15, "low": 8}
+TREND_VALUE = {20: 1.0, 10: 0.5, 5: 0.25}
+DEFAULT_WEIGHTS = {k: {"weight": v, "why": ""} for k, v in {"recent_anomalies": 35, "persistence": 15, "trend": 15,
+                   "recurrence": 10, "critical": 10, "blast_radius": 10, "precursors": 5}.items()}
 LOOKBACK = 6
+HIGH, MEDIUM = 70, 40  # overwritten from config risk.high / risk.medium in run()
 MAD_K = 1.4826
 
 
@@ -89,19 +98,29 @@ def precursors(w: pd.DataFrame, incidents: pd.DataFrame, window: pd.Timedelta) -
     return out
 
 
-def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts) -> dict:
+def _sigs(row) -> set[str]:
+    return {x["metric"] for x in json.loads(row.signals or "[]")} | set(json.loads(row.detectors or "[]"))
+
+
+def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts, weights) -> dict:
     lo = as_of - LOOKBACK * window
-    recent = anoms[(anoms["service"] == svc) & (anoms["window_start"] > lo) & (anoms["window_start"] <= as_of)]
+    mine = anoms[anoms["service"] == svc]
+    recent = mine[(mine["window_start"] > lo) & (mine["window_start"] <= as_of)]
     factors = []
-    pts = min(50, sum(SEV_POINTS.get(s, 8) for s in recent["severity"]))
-    if pts:
-        factors.append({"factor": "recent anomalies", "points": pts, "detail":
-                        f"{len(recent)} in the last {LOOKBACK} windows: " + ", ".join(
-                            f"{r.anomaly_id} ({r.severity})" for r in recent.itertuples())})
+
+    def add(key, value, detail):
+        value = max(0.0, min(1.0, float(value)))
+        if value <= 0:
+            return
+        wt = float(weights[key]["weight"])
+        factors.append({"factor": key.replace("_", " "), "weight": wt, "value": round(value, 3),
+                        "points": round(wt * value, 1), "detail": detail, "why": weights[key].get("why", "")})
+
+    sev = sum(SEV_POINTS.get(s, 8) for s in recent["severity"])
+    add("recent_anomalies", sev / 50, f"{len(recent)} in the last {LOOKBACK} windows: " + ", ".join(
+        f"{r.anomaly_id} ({r.severity})" for r in recent.itertuples()))
     nwin = recent["window_start"].dt.floor(window).nunique() if len(recent) else 0
-    if nwin:
-        p = round(20 * nwin / LOOKBACK, 1)
-        factors.append({"factor": "persistence", "points": p, "detail": f"{nwin} of the last {LOOKBACK} windows anomalous"})
+    add("persistence", nwin / LOOKBACK, f"{nwin} of the last {LOOKBACK} windows anomalous")
     part = w[w["service"] == svc].sort_values("window_start")
     trends, best_trend, eta = [], 0, None
     for m in TREND_METRICS:
@@ -120,28 +139,55 @@ def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts)
         else:
             tr["eta_h"] = tr["eta_low_h"] = tr["eta_high_h"] = 0.0  # already beyond the alarm level
         p = (20 if tr["r2"] >= 0.5 and tr["eta_h"] <= 6 else 10) if tr["r2"] >= 0.5 else 5
-        tr["points"], tr["confidence"] = p, ("medium" if tr["r2"] >= 0.5 else "low")
+        tr["confidence"] = "medium" if tr["r2"] >= 0.5 else "low"
+        tr["points"] = round(float(weights["trend"]["weight"]) * TREND_VALUE[p], 1)
         trends.append(tr)
         if p > best_trend or (p == best_trend and eta is not None and tr["eta_h"] < eta["eta_h"]):
             best_trend, eta = p, tr
     if best_trend:
-        factors.append({"factor": "trend", "points": best_trend, "detail":
-                        f"{eta['metric']} rising {eta['slope_per_h']:.4g}/h towards its alarm level {eta['alarm']:.4g} "
-                        f"(now {eta['current']:.4g}, R² {eta['r2']:.2f}{', low confidence' if eta['r2'] < 0.5 else ''})"})
+        add("trend", TREND_VALUE[best_trend],
+            f"{eta['metric']} rising {eta['slope_per_h']:.4g}/h towards its alarm level {eta['alarm']:.4g} "
+            f"(now {eta['current']:.4g}, R² {eta['r2']:.2f}{', low confidence' if eta['r2'] < 0.5 else ''})")
+    # recurrence: earlier anomalies on this service (before the lookback) sharing a signal or detector with a recent one
+    if len(recent):
+        now = set().union(*(_sigs(r) for r in recent.itertuples()))
+        before = [r for r in mine[mine["window_start"] <= lo].itertuples() if _sigs(r) & now]
+        if before:
+            add("recurrence", np.log1p(len(before)) / np.log1p(20),
+                f"{len(before)} earlier anomal{'y' if len(before) == 1 else 'ies'} on {svc} with the same signal, "
+                f"first {before[0].anomaly_id}")
+    crit = [r for r in recent.itertuples()
+            if r.severity == "high" or (json.loads(r.votes or "{}").get("D2") or {}).get("strong")]
+    if crit:
+        add("critical", 1.0, ", ".join(
+            f"{r.anomaly_id} ({'high severity' if r.severity == 'high' else 'never-seen FATAL message'})"
+            for r in crit[:3]))
+    active = incs[(incs["start_ts"] <= as_of) & (incs["end_ts"] >= lo)] if not incs.empty else incs
+    mine_inc = [i for i in active.itertuples() if svc in json.loads(i.services)]
+    best_b, best_i, best_txt = 0.0, None, ""
+    for i in mine_inc:
+        svcs = json.loads(i.services)
+        c = json.loads(i.context or "{}") if isinstance(i.context, str) else (i.context or {})
+        inst = c.get("instances")
+        n_inst = int(inst.get("count", 0)) if isinstance(inst, dict) else 0
+        n_req = int(c.get("requests") or 0) if isinstance(c.get("requests"), (int, float)) else 0
+        ent = n_inst + n_req
+        v = 0.6 * min(1.0, (len(svcs) - 1) / 2) + 0.4 * min(1.0, np.log1p(ent) / np.log1p(20))
+        if v > best_b:
+            best_b, best_i = v, i
+            best_txt = (f"{i.incident_id} spans {len(svcs)} service(s) ({', '.join(svcs)})"
+                        + (f", {n_inst} VM(s)" if n_inst else "") + (f", {n_req} request(s)" if n_req else ""))
+    if best_i is not None:
+        add("blast_radius", best_b, best_txt)
     seen = set()
     for tc in part[(part["window_start"] > lo) & (part["window_start"] <= as_of)]["template_counts"]:
         seen |= set(json.loads(tc))
     hits = [t for t in prec.get(svc, []) if t in seen]
     if hits:
-        factors.append({"factor": "precursors", "points": 10, "detail": "templates that preceded earlier incidents: "
-                        + ", ".join(f"{t} '{(texts.get(t) or '')[:40]}'" for t in hits[:3])})
-    active = incs[(incs["start_ts"] <= as_of) & (incs["end_ts"] >= lo)] if not incs.empty else incs
-    multi = [i for i in active.itertuples() if svc in json.loads(i.services) and len(json.loads(i.services)) > 1]
-    if multi:
-        factors.append({"factor": "spread", "points": 10, "detail": f"{multi[0].incident_id} spans "
-                        + ", ".join(json.loads(multi[0].services))})
-    score = round(min(100.0, sum(f["points"] for f in factors)), 1)
-    risk = "H" if score >= 70 else ("M" if score >= 40 else "L")
+        add("precursors", 1.0, "templates that preceded earlier incidents: "
+            + ", ".join(f"{t} '{(texts.get(t) or '')[:40]}'" for t in hits[:3]))
+    score = round(sum(f["points"] for f in factors), 1)
+    risk = "H" if score >= HIGH else ("M" if score >= MEDIUM else "L")
 
     # actions follow the evidence: anomaly signals (strongest first), then only the trend that scored
     ranked = sorted(recent.itertuples(), key=lambda r: -r.score)
@@ -157,7 +203,8 @@ def _predict_one(svc, as_of, label, w, anoms, incs, alarms, prec, window, texts)
     text = " ".join(t["template"] for tt in recent["top_templates"] for t in json.loads(tt))
     if not factors:
         actions = [{"action": "No action needed; keep watching the trends", "confidence": 0.8, "impact": "none",
-                    "recovery_time": "n/a", "pattern": "none"}]
+                    "recovery_time": "n/a", "pattern": "none",
+                    "basis": "no recent anomaly and no rising trend", "risk_of_action": "none"}]
     else:
         actions = recommend.actions_for(signals, text)[:3]
     review = bool(factors) and (all(a.get("pattern") == "default" for a in actions)
@@ -204,7 +251,11 @@ def run(ctx) -> dict:
     prec = precursors(w, incs, window)
     points = [(svc, w["window_end"].max(), "end of the logs") for svc in sorted(w["service"].unique())]
     points += [(i.root_cause_candidate, i.end_ts, f"just after {i.incident_id}") for i in incs.itertuples()]
-    preds = [_predict_one(s, t, lab, w, anoms, incs, alarms, prec, window, texts) for s, t, lab in points]
+    global HIGH, MEDIUM
+    rcfg = ctx.settings.get("risk") or {}
+    HIGH, MEDIUM = float(rcfg.get("high", 70)), float(rcfg.get("medium", 40))
+    weights = rcfg.get("weights") or DEFAULT_WEIGHTS
+    preds = [_predict_one(s, t, lab, w, anoms, incs, alarms, prec, window, texts, weights) for s, t, lab in points]
     preds.sort(key=lambda p: (-p["risk_score"], p["drivers"]["as_of"]))
     rows = []
     for n, p in enumerate(preds, start=1):

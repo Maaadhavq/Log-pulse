@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from logpulse.settings import load_settings
 from ui import components as ui
 from ui import data, theme
 
@@ -73,6 +74,48 @@ if head[1].container(horizontal=True, horizontal_alignment="right").button(
         "Evidence", icon=":material/description:", key="pred_ev"):
     ui.open_evidence("prediction", pid)
 
+# ---------------------------------------------------------------- risk breakdown: the 7 parts add up to the score
+PARTS = ["recent anomalies", "persistence", "trend", "recurrence", "critical", "blast radius", "precursors"]
+facs_by = {f.get("factor"): f for f in d.get("factors") or []}
+rcfg = load_settings().get("risk") or {}
+wts = {k.replace("_", " "): float(v.get("weight", 0)) for k, v in (rcfg.get("weights") or {}).items()}
+bfig = go.Figure()
+for k, name in enumerate(PARTS):
+    f = facs_by.get(name)
+    pts = float(f.get("points") or 0) if f else 0.0
+    if pts <= 0:
+        continue
+    bfig.add_bar(y=["score"], x=[pts], orientation="h", name=f"{name} {pts:.1f}/{wts.get(name, 0):g}",
+                 marker=dict(color=t["series"][k], line=dict(color=t["surface"], width=2)),
+                 text=f"{name} {pts:.0f}" if pts >= 6 else "", textposition="inside", insidetextanchor="middle",
+                 textfont=dict(color="#0b0b0b"), hovertemplate=f"{name}: %{{x:.1f}} of {wts.get(name, 0):g}"
+                 + (f"<br>{html.escape(str(f.get('why') or ''))[:90]}" if f else "") + "<extra></extra>")
+for cut, lab in ((float(rcfg.get("medium", 40)), "Medium"), (float(rcfg.get("high", 70)), "High")):
+    bfig.add_vline(x=cut, line=dict(color=t["ink2"], width=1, dash="dot"), annotation_text=f"{lab} ≥ {cut:g}",
+                   annotation_position="top", annotation_font=dict(color=t["ink2"], size=11))
+theme.plotly_layout(bfig, height=150, title=f"Risk score {p['risk_score']:.1f} = the sum of its parts", unified=False)
+bfig.update_layout(barmode="stack", showlegend=False, margin=dict(t=48, b=8))
+bfig.update_xaxes(range=[0, 100], dtick=10)
+bfig.update_yaxes(showticklabels=False, showgrid=False)
+bcard = ui.card("risk_breakdown")
+bcard.plotly_chart(bfig, width="stretch", theme=None, config={"displaylogo": False})
+key_html = []
+for k, name in enumerate(PARTS):
+    f = facs_by.get(name)
+    pts = float(f.get("points") or 0) if f else 0.0
+    sw = t["series"][k] if pts > 0 else "transparent"
+    key_html.append(f"<span class='lp-chip' style='{'' if pts > 0 else 'opacity:0.55'}'>"
+                    f"<span style='display:inline-block;width:9px;height:9px;border-radius:2px;background:{sw};"
+                    f"border:1px solid {t['axis']};margin-right:5px'></span>{html.escape(name)} "
+                    f"<b>{pts:.1f}</b>/{wts.get(name, 0):g}</span>")
+bcard.markdown("".join(key_html), unsafe_allow_html=True)
+top_f = max(d.get("factors") or [{}], key=lambda f: float(f.get("points") or 0))
+missing = [n for n in PARTS if n not in facs_by]
+ui.note((f"{top_f.get('factor', 'nothing')} contributes most ({float(top_f.get('points') or 0):.1f} of "
+         f"{wts.get(top_f.get('factor'), 0):g} possible). " if top_f.get("factor") else "No part is active. ")
+        + (f"Not present: {', '.join(missing)}. " if missing else "")
+        + f"Weights add up to 100 and are explained in config/settings.yaml; nothing is clipped.", bcard)
+
 # forecast: actual (solid) + linear forecast (dashed) + widening band (slope ± 1 standard error) + threshold
 trends = [x for x in (d.get("trends") or []) if isinstance(x, dict) and x.get("alarm") is not None]
 st.subheader("Forecast")
@@ -112,7 +155,8 @@ with left:
     st.subheader("Why")
     facs = sorted(d.get("factors") or [], key=lambda f: -float(f.get("points") or 0))
     for f in facs[:3]:
-        ui.md(f"<div class='lp-card' style='margin-bottom:8px'><b>+{float(f.get('points') or 0):.0f} points</b> · "
+        ui.md(f"<div class='lp-card' style='margin-bottom:8px'><b>+{float(f.get('points') or 0):.1f} points</b>"
+              + (f" <span class='lp-muted'>of {float(f['weight']):g}</span>" if f.get("weight") else "") + " · "
               f"{html.escape(str(f.get('factor')))}<div class='lp-muted'>{html.escape(ui.nice_signal(f.get('detail')))}</div></div>")
     if len(facs) > 3:
         st.caption(f"{len(facs) - 3} smaller factor(s) in the evidence drawer.")
@@ -130,7 +174,10 @@ with right:
         with ui.card(f"act_{k}"):
             row = st.columns([4, 1.5, 1.5], vertical_alignment="center")
             row[0].markdown(f"**{a['action']}**  \n<span class='lp-muted'>confidence {a.get('confidence')} · impact: "
-                            f"{html.escape(str(a.get('impact')))} · recovery: {html.escape(str(a.get('recovery_time')))}</span>",
+                            f"{html.escape(str(a.get('impact')))} · recovery: {html.escape(str(a.get('recovery_time')))}"
+                            + (f"<br>why: {html.escape(str(a['basis']))}" if a.get("basis") else "")
+                            + (f"<br>risk of acting: {html.escape(str(a['risk_of_action']))}" if a.get("risk_of_action")
+                               else "") + "</span>",
                             unsafe_allow_html=True)
             if rec:
                 row[1].markdown(ui.badge("good" if rec["decision"] == "approved" else "warning",

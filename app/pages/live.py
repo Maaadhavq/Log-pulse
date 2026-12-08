@@ -9,6 +9,7 @@ import urllib.request
 import pandas as pd
 import streamlit as st
 
+from logpulse.ingest.formats import detect_lines
 from ui import components as ui
 from ui import data
 
@@ -76,12 +77,59 @@ if a.button("Analyse now", type="primary", icon=":material/play_arrow:"):
             st.cache_data.clear()
         except Exception as ex:
             st.error(f"API error: {ex}")
-with st.expander("Send log lines from here"):
-    src = st.text_input("Source (file / stream name)", "manual.log")
-    text = st.text_area("Log lines, one per line", height=140)
-    if st.button("Send") and text.strip():
+# ---------------------------------------------------------------- upload or paste, with a format check first
+st.subheader("Upload or paste logs")
+up_card = ui.card("upload")
+uc = up_card.columns([3, 2], gap="medium")
+upl = uc[0].file_uploader("Log file (.log, .txt, .csv, .jsonl)", type=["log", "txt", "csv", "jsonl", "json", "out"],
+                          key="live_upload")
+text = uc[0].text_area("…or paste log lines, one per line", height=120, key="live_paste")
+raw_lines: list[str] = []
+default_src = "manual.log"
+if upl is not None:
+    raw_lines = upl.getvalue().decode("utf-8", errors="replace").splitlines()
+    default_src = upl.name
+elif text.strip():
+    raw_lines = text.splitlines()
+src = uc[1].text_input("Source name (file / stream)", default_src, key=f"live_src_{default_src}")
+MAX_SEND = 300_000
+if raw_lines:
+    det = detect_lines(raw_lines)
+    with uc[1]:
+        ui.md(f"<div class='lp-rca-title'>Format check</div><b>{det['lines']:,}</b> non-empty lines · mostly "
+              f"<b>{html.escape(str(det['majority']))}</b>"
+              + (" " + ui.badge("warning", "mixed formats") if det["mixed"] else ""))
+    up_card.dataframe(pd.DataFrame(det["formats"]), hide_index=True, width="stretch", row_height=ui.row_height(),
+                      column_config={"share": st.column_config.ProgressColumn("share", min_value=0, max_value=1,
+                                                                              format="percent"),
+                                     "mean_confidence": st.column_config.NumberColumn("confidence", format="%.2f"),
+                                     "example": st.column_config.TextColumn("example line", width="large")})
+    named = next((k for k in ("openstack", "hdfs", "bgl", "syslog", "json") if k in src.lower()), None)
+    if named and det["majority"] and not str(det["majority"]).startswith(named[:4]):
+        up_card.warning(f"The source name says {named}, but most lines look like {det['majority']}. LogPulse "
+                        "parses each file by what its lines look like, not by its name.")
+    ui.note((f"{det['unrecognised']} line(s) have no timestamp or known layout; they attach to the line before them "
+             "(stack traces) or use line order as time. " if det["unrecognised"] else "Every line has a known layout "
+             "or at least a timestamp. ")
+            + ("Mixed formats: send each format as its own source so each gets its own parser." if det["mixed"]
+               else "One format: it will be parsed with that format's rules."), up_card)
+    if det["truncated"]:
+        up_card.caption("Format check looked at the first 20,000 lines.")
+    send_disabled = get("/api/status") is None
+    if up_card.button(f"Send {min(len(raw_lines), MAX_SEND):,} lines to the live API", type="primary",
+                      icon=":material/upload:", disabled=send_disabled,
+                      help="Start the API first (python -m logpulse serve)" if send_disabled else None):
+        sent, bar = 0, up_card.progress(0.0, text="sending…")
+        todo = raw_lines[:MAX_SEND]
         try:
-            res = post("/api/logs", {"source": src, "lines": text.splitlines()})
-            st.success(f"accepted {res['accepted']} lines into {html.escape(res['source'])}")
+            for k in range(0, len(todo), 2000):
+                res = post("/api/logs", {"source": src, "lines": todo[k:k + 2000]})
+                sent += int(res.get("accepted", 0))
+                bar.progress(min(1.0, (k + 2000) / len(todo)), text=f"sent {sent:,} lines")
+            up_card.success(f"Accepted {sent:,} lines into {html.escape(src)}. The next analysis picks them up; "
+                            "press Analyse now to run it at once.")
         except Exception as ex:
-            st.error(f"API error: {ex}")
+            up_card.error(f"API error after {sent:,} lines: {ex}")
+    if len(raw_lines) > MAX_SEND:
+        up_card.caption(f"Only the first {MAX_SEND:,} lines are sent from the browser; stream bigger files with "
+                        "scripts/ship_logs.py.")

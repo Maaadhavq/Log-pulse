@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { renderForecastChart, renderIndicativeEwmaChart } from "../charts.js";
+import { renderForecastChart } from "../charts.js";
 import {
   chip,
   clear,
@@ -148,7 +148,7 @@ export async function mount(root, ctx) {
     for (const pat of d.risk_patterns || []) detailHead.appendChild(chip(pat));
     if (p.needs_review) detailHead.appendChild(statusBadge("warning", "needs human review"));
 
-    // Forecasts (Linear trends or Indicative EWMA fallback)
+    // Forecasts (linear trends; the ML forecast card follows)
     clear(fcHost);
     const fcCaption = root.querySelector("#pr-forecast-caption");
     const trends = (d.trends || []).filter((tr) => tr && typeof tr === "object" && tr.alarm !== null && tr.alarm !== undefined);
@@ -184,64 +184,9 @@ export async function mount(root, ctx) {
         });
       }
     } else {
-      // Indicative EWMA projection on service volume so operators always see a short-term projection with confidence band
-      const sw = allW
-        .filter((w) => w.service === p.service && Number(w.n_logs || 0) > 0)
-        .sort((a, b) => String(a.window_start).localeCompare(String(b.window_start)))
-        .slice(-36);
-      if (sw.length < 4) {
-        fcHost.style.gridTemplateColumns = "1fr";
-        fcHost.appendChild(emptyState("Too few windows to compute an indicative EWMA forecast for this service.", "trending-up"));
-      } else {
-        fcCaption.textContent = "No steep linear failure ramp detected — showing indicative EWMA projection (α = 0.35, ±1.5σ confidence band vs Mean+2σ warning threshold). Explicitly indicative, not validated.";
-        fcHost.style.gridTemplateColumns = "1fr";
-        const alpha = 0.35;
-        const ys = sw.map((w) => Number(w.n_logs || 0));
-        let level = ys[0];
-        let trend = ys[1] - ys[0];
-        const residuals = [];
-        for (let i = 1; i < ys.length; i++) {
-          const prev = level;
-          level = alpha * ys[i] + (1 - alpha) * (level + trend);
-          trend = 0.15 * (level - prev) + 0.85 * trend;
-          residuals.push(ys[i] - level);
-        }
-        const meanY = ys.reduce((s, v) => s + v, 0) / ys.length;
-        const stdY = Math.sqrt(ys.reduce((s, v) => s + (v - meanY) ** 2, 0) / ys.length);
-        const resStd = Math.sqrt(residuals.reduce((s, v) => s + v * v, 0) / Math.max(1, residuals.length));
-        const stepMs = Math.max(10000, (Number(state.meta?.run?.window_s) || 600) * 1000);
-        const lastMs = new Date(String(sw[sw.length - 1].window_start).replace(" ", "T")).getTime();
-
-        const actualPoints = sw.map((w) => [fmtTs(w.window_start), Number(w.n_logs || 0)]);
-        const forecastPoints = [[lastMs, Number(level.toFixed(1))]];
-        const bandLow = [[lastMs, Number(level.toFixed(1))]];
-        const bandSpan = [[lastMs, 0]];
-        for (let h = 1; h <= 6; h++) {
-          const t = lastMs + h * stepMs;
-          const pred = Math.max(0, level + trend * h * 0.5);
-          const half = 1.5 * resStd * Math.sqrt(h);
-          const lo = Math.max(0, pred - half);
-          forecastPoints.push([t, Number(pred.toFixed(1))]);
-          bandLow.push([t, Number(lo.toFixed(1))]);
-          bandSpan.push([t, Number((pred + half - lo).toFixed(1))]);
-        }
-
-        const card = el("div", { class: "card" }, [
-          el("div", { class: "card-title", text: `${p.service}: Indicative EWMA Log Volume Projection` }),
-        ]);
-        const chartDiv = el("div", { class: "chart-box" });
-        card.appendChild(chartDiv);
-        fcHost.appendChild(card);
-
-        renderIndicativeEwmaChart(chartDiv, {
-          metricLabel: "log volume",
-          actualPoints,
-          forecastPoints,
-          bandLow,
-          bandSpan,
-          threshold: meanY + 2 * stdY,
-        });
-      }
+      fcHost.style.gridTemplateColumns = "1fr";
+      fcCaption.textContent = "No rising trend for this service: nothing to extrapolate. The ML forecast below shows where each metric is heading.";
+      fcHost.appendChild(emptyState("No rising trend for this service: nothing to extrapolate (risk comes from the factors below).", "trending-up"));
     }
 
     // ML forecast (src/logpulse/forecast.py): learned from each metric's own history, with its backtest record

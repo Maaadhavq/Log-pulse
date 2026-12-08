@@ -912,54 +912,6 @@ export function renderFlaggedPerWindowChart(container, { labels, realCounts, spi
   return chart;
 }
 
-/** 14. Indicative EWMA Forecast with Confidence Band (Predictions fallback when no linear ramp) */
-export function renderIndicativeEwmaChart(container, { metricLabel, actualPoints, forecastPoints, bandLow, bandSpan, threshold }) {
-  const chart = initChart(container, 275);
-  if (!chart) return null;
-  const c = getColors();
-
-  chart.setOption({
-    backgroundColor: "transparent",
-    textStyle: baseTextStyle(c),
-    tooltip: { trigger: "axis", backgroundColor: c.tooltipBg, borderColor: c.axis, textStyle: { color: c.text } },
-    legend: { top: 0, left: 0, textStyle: { color: c.muted } },
-    grid: { left: 56, right: 18, top: 38, bottom: 28 },
-    xAxis: { type: "time", axisLine: { lineStyle: { color: c.axis } }, splitLine: { show: false } },
-    yAxis: { type: "value", min: 0, splitLine: { lineStyle: { color: c.grid } } },
-    series: [
-      { name: "Confidence band", type: "line", data: bandLow, lineStyle: { opacity: 0 }, symbol: "none", stack: "ewma", silent: true },
-      {
-        name: "Confidence band",
-        type: "line",
-        data: bandSpan,
-        lineStyle: { opacity: 0 },
-        symbol: "none",
-        stack: "ewma",
-        areaStyle: { color: c.light ? "rgba(37,125,224,0.12)" : "rgba(51,140,237,0.16)" },
-        silent: true,
-      },
-      { name: `Actual ${metricLabel}`, type: "line", data: actualPoints, showSymbol: false, lineStyle: { color: c.cyan, width: 2 } },
-      {
-        name: "Indicative EWMA projection",
-        type: "line",
-        data: forecastPoints,
-        showSymbol: false,
-        lineStyle: { color: c.purple, width: 2, type: "dashed" },
-        markLine: threshold !== null && threshold !== undefined
-          ? {
-              silent: true,
-              symbol: "none",
-              lineStyle: { color: c.coral, width: 1.5, type: "dotted" },
-              label: { formatter: "warning threshold", color: c.coral, position: "insideStartTop" },
-              data: [{ yAxis: threshold }],
-            }
-          : undefined,
-      },
-    ],
-  });
-  return chart;
-}
-
 /** 17. Live Replay Streaming Score Chart (Live Stream) */
 export function renderLiveReplayChart(container, { labels, scores, anomalies }) {
   const chart = initChart(container, 260);

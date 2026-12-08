@@ -33,13 +33,13 @@
 
     <div class="section">
       <div class="section-header">
-        <div class="section-title"><i data-lucide="trending-up"></i><span>Indicative Forecast (Trend / EWMA)</span></div>
+        <div class="section-title"><i data-lucide="trending-up"></i><span>Forecast (trend + ML)</span></div>
         <span class="badge badge-warning">Indicative · not validated</span>
       </div>
       <div class="section-caption" style="margin-bottom:10px" id="pr-forecast-caption">Actual telemetry (solid) · short-term projection (dashed) · confidence band · warning/failure threshold</div>
       <div class="grid grid-2" id="pr-forecasts"></div>
       <div class="chart-guide">
-        <div><strong>Purpose:</strong> Projects short-term metric trends (linear extrapolation or indicative EWMA) with a widening confidence band compared against a documented warning/failure threshold.</div>
+        <div><strong>Purpose:</strong> Projects rising metrics by linear extrapolation (widening band vs the alarm level); the ML forecast card shows the learned forecast with its held-out record.</div>
         <div><strong>Why it matters:</strong> Estimates when a rising trend might cross an alarm threshold so teams can act early—explicitly labelled indicative and not validated so predictive accuracy is never overstated.</div>
       </div>
     </div>

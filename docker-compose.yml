@@ -17,6 +17,8 @@ x-logpulse: &logpulse
     LOGPULSE_DB: /app/state/logpulse.duckdb
     LOGPULSE_ARTIFACTS: /app/state/artifacts
     LOGPULSE_LIVE: /app/state/live
+    # LLM_PROVIDER=ollama: reach the Ollama app running on the host machine
+    OLLAMA_URL: ${OLLAMA_URL_DOCKER:-http://host.docker.internal:11434}
   volumes:
     - state:/app/state
     - ./data/raw:/app/data/raw:ro

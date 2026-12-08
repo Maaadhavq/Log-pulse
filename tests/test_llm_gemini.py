@@ -57,3 +57,20 @@ def test_missing_key_reported_by_selftest(monkeypatch):
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
     out = llm.selftest()
     assert out["provider"] == "gemini" and out["ok"] is False and out["error"] == "no_credentials" and "aistudio" in out["hint"]
+
+
+def test_ollama_reply_is_verified_and_think_block_dropped(monkeypatch):
+    monkeypatch.setenv("LLM_PROVIDER", "ollama")
+    seen = []
+
+    def post(url, json=None, headers=None, timeout=None):
+        seen.append({"url": url, "body": json})
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "model": "qwen3:8b", "done": True, "done_reason": "stop", "prompt_eval_count": 9, "eval_count": 4,
+            "message": {"content": "<think>hmm</think>nova-compute: A-0005 took 51.6 s vs 20.5 s."}})
+    monkeypatch.setattr(httpx, "post", post)
+    exp = llm.explain("advisor_answer", FACTS, RULES)
+    assert exp.source == "llm" and "<think>" not in exp.text and seen[0]["url"].endswith("/api/chat")
+    assert seen[0]["body"]["model"] == "qwen3:8b" and seen[0]["body"]["think"] is False
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
+    assert llm.explain("advisor_answer", FACTS, RULES).text == RULES  # Ollama not running -> rules text

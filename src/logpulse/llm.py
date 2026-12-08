@@ -6,6 +6,9 @@ LLM_PROVIDER (from .env):
   gemini    -> Google Gemini over its REST API (httpx, no extra SDK). Model from `llm.gemini_model`
                (gemini-3-flash-preview), overridable with LLM_MODEL. Key: GEMINI_API_KEY (Google AI Studio, free tier).
                Words findings, narratives, predictions and Advisor answers; open Advisor questions use rules.
+  ollama    -> a local model through Ollama (no key, no quota, works offline). Model from `llm.ollama_model`
+               (qwen3:8b), overridable with LLM_MODEL; server from OLLAMA_URL (default http://localhost:11434;
+               Docker: http://host.docker.internal:11434).
   none      -> rules text, no call (default)
   fake      -> test double; simulates faults with LOGPULSE_LLM_FAULT
                (none_key | timeout | 429 | bad_json | fake_numbers | fake_id)
@@ -78,7 +81,9 @@ def llm_settings(ctx=None) -> dict:
 
 def model_name(cfg: dict | None = None) -> str:
     cfg = cfg or llm_settings()
-    default = cfg.get("gemini_model", "gemini-3-flash-preview") if provider() == "gemini" else cfg["model"]
+    prov = provider()
+    default = (cfg.get("gemini_model", "gemini-3-flash-preview") if prov == "gemini"
+               else cfg.get("ollama_model", "qwen3:8b") if prov == "ollama" else cfg["model"])
     return (os.environ.get("LLM_MODEL") or default).strip()
 
 
@@ -110,6 +115,29 @@ def gemini_generate(cfg: dict, system: str, prompt: str, max_tokens: int | None 
             "finish": cand.get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason"),
             "model": data.get("modelVersion") or model_name(cfg),
             "usage": {"input_tokens": u.get("promptTokenCount"), "output_tokens": u.get("candidatesTokenCount")}}
+
+
+def ollama_url() -> str:
+    return (os.environ.get("OLLAMA_URL") or "http://localhost:11434").rstrip("/")
+
+
+def ollama_generate(cfg: dict, system: str, prompt: str) -> dict:
+    """One /api/chat call to a local Ollama server. Thinking is turned off and any <think> block is dropped; the
+    model stays loaded for an hour so only the first call pays the load time."""
+    import re
+
+    import httpx
+
+    r = httpx.post(f"{ollama_url()}/api/chat", timeout=float(cfg.get("ollama_timeout_s", 120)), json={
+        "model": model_name(cfg), "stream": False, "think": False, "keep_alive": "60m",
+        "options": {"temperature": 0.2},
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]})
+    r.raise_for_status()
+    d = r.json()
+    text = re.sub(r"<think>.*?</think>", "", (d.get("message") or {}).get("content") or "", flags=re.S).strip()
+    return {"text": text, "finish": "STOP" if d.get("done_reason") in ("stop", None) and d.get("done", True) else
+            str(d.get("done_reason")), "model": d.get("model") or model_name(cfg),
+            "usage": {"input_tokens": d.get("prompt_eval_count"), "output_tokens": d.get("eval_count")}}
 
 
 def _gemini_err(e: Exception) -> str:
@@ -222,6 +250,21 @@ def _gemini(prompt: str, ctx, agent: str, kind: str) -> str | None:
     return out["text"] if ok else None
 
 
+def _ollama(prompt: str, ctx, agent: str, kind: str) -> str | None:
+    cfg = llm_settings(ctx)
+    t0 = time.perf_counter()
+    try:
+        out = ollama_generate(cfg, SYSTEM, prompt)
+    except Exception as e:  # server not running, model missing, timeout: rules text
+        _record(ctx, agent=agent, kind=kind, ok=False, error=_gemini_err(e),
+                latency_ms=round(1000 * (time.perf_counter() - t0)))
+        return None
+    ok = out["finish"] == "STOP" and bool(out["text"])
+    _record(ctx, agent=agent, kind=kind, ok=ok, model=out["model"], stop_reason=out["finish"],
+            latency_ms=round(1000 * (time.perf_counter() - t0)), **out["usage"])
+    return out["text"] if ok else None
+
+
 def _call(prov: str, prompt: str, reference: str, ctx, agent: str, kind: str) -> str | None:
     if not _take_call(ctx):
         return None
@@ -231,6 +274,8 @@ def _call(prov: str, prompt: str, reference: str, ctx, agent: str, kind: str) ->
         return _anthropic(prompt, ctx, agent, kind)
     if prov == "gemini":
         return _gemini(prompt, ctx, agent, kind)
+    if prov == "ollama":
+        return _ollama(prompt, ctx, agent, kind)
     return None
 
 
@@ -350,6 +395,8 @@ def selftest() -> dict:
     out: dict[str, Any] = {"provider": prov}
     if prov == "gemini":
         return _gemini_selftest(out)
+    if prov == "ollama":
+        return _ollama_selftest(out)
     if prov != "anthropic":
         out["note"] = ("LLM_PROVIDER is not 'anthropic' or 'gemini': every text comes from rules "
                        "(set it in .env to use an LLM)")
@@ -402,3 +449,18 @@ def _gemini_models() -> list[str]:
                 if "generateContent" in (m.get("supportedGenerationMethods") or [])][:20]
     except Exception:
         return []
+
+
+def _ollama_selftest(out: dict) -> dict:
+    cfg = llm_settings()
+    out.update(model=model_name(cfg), server=ollama_url())
+    t0 = time.perf_counter()
+    try:
+        r = ollama_generate(cfg, "Reply with the single word OK.", "ping")
+        out.update(ok=r["finish"] == "STOP" and bool(r["text"]), reply=r["text"][:40], served_by=r["model"], **r["usage"])
+    except Exception as e:
+        out.update(ok=False, error=_gemini_err(e))
+        out["hint"] = ("start Ollama (open the Ollama app or run `ollama serve`) and pull the model "
+                       f"(`ollama pull {model_name(cfg)}`); in Docker set OLLAMA_URL=http://host.docker.internal:11434")
+    out["latency_ms"] = round(1000 * (time.perf_counter() - t0))
+    return out

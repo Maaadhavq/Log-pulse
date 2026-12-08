@@ -30,6 +30,8 @@ CHIPS = [f"Why is {top} at risk?", "What should I do now?", "What changed before
 prov = llm.provider()
 mode = (ui.badge("good", "Claude answers open questions with read-only tools") if prov == "anthropic"
         else ui.badge("good", "Gemini words the answers; the Verifier checks every number and ID") if prov == "gemini"
+        else ui.badge("good", "Local model (Ollama) words the answers; the Verifier checks every number and ID")
+        if prov == "ollama"
         else ui.chip("Rules answers (LLM off): same facts, worded by rules"))
 ui.md(f"<div style='margin:-0.4rem 0 0.6rem 0'>{mode}</div>")
 

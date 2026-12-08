@@ -64,6 +64,8 @@ export async function mount(root, ctx) {
   modeSlot.appendChild(
     prov === "anthropic"
       ? statusBadge("good", "Claude answers open questions with read-only tools")
+      : prov === "ollama"
+      ? statusBadge("good", "Local model (Ollama) words the answers; the Verifier checks every number and ID")
       : prov === "gemini"
       ? statusBadge("good", "Gemini words the answers; the Verifier checks every number and ID")
       : chip("Rules answers (LLM off): same verified facts, worded by rules")

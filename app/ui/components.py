@@ -136,8 +136,13 @@ def stat_tile(label: str, value: str, sub: str = "", delta: str = "", good: bool
     return (f'<div class="lp-card lp-tile"{tip}><div class="lp-label">{html.escape(label)}</div>'
             f'<div class="lp-value"{vstyle}>{value}</div>'
             + (f'<div class="lp-sub {cls}">{delta}</div>' if delta else "")
-            + (f'<div class="lp-sub">{sub}</div>' if sub else "") + (f"<div>{spark}</div>" if spark else "")
-            + "</div>")
+            + (f'<div class="lp-sub">{sub}</div>' if sub else "")
+            + (f'<div class="lp-spark">{spark}</div>' if spark else "") + "</div>")
+
+
+def tile_grid(tiles: list[str]) -> str:
+    """Tiles side by side with equal heights and even gaps; wraps on narrow screens."""
+    return '<div class="lp-grid">' + "".join(tiles) + "</div>"
 
 
 def meter(value: float, role: str) -> str:
@@ -350,6 +355,8 @@ def pipeline_state(events: list[dict]) -> list[dict]:
         failed = any("error" in (e.get("outputs") or {}) for e in ends)
         status = "failed" if failed else ("done" if ends and len(ends) >= len(starts) else
                                           ("running" if starts else "pending"))
+        if key == "log_analysis" and status == "running" and out and out[0]["status"] != "done":
+            status = "pending"  # ingest is Log Analysis's first tool: show one running step at a time
         o = (ends[-1].get("outputs") or {}) if ends else {}
         rows = {"log_analysis": f"events → {o.get('n_anomalies', '–')} anomalies",
                 "correlation": f"anomalies → {o.get('n_incidents', '–')} incidents",
@@ -375,9 +382,10 @@ def pipeline_html(stages: list[dict], zoomed: bool = False) -> str:
         stat = (f'<span class="lp-badge" style="background:{color}">{theme.icon(ic, 13)}{label}</span>' if role else
                 f'<span class="lp-chip">{theme.icon(ic, 12)} {label}</span>')
         extra = f" · {s['passes']} passes (zoom loop)" if s.get("passes", 1) and s.get("passes", 1) > 1 else ""
+        stats = ("waiting for the previous step" if s["status"] == "pending" else
+                 f'{s["seconds"] if s["seconds"] is not None else "…"} s · {s["llm"]} LLM calls · {s["tokens"]:,} tokens')
         cells.append(f'<div class="lp-card stage lp-node"><div><b>{html.escape(s["label"])}</b></div><div>{stat}</div>'
-                     f'<div class="lp-muted">{s["seconds"] if s["seconds"] is not None else "–"} s · {s["llm"]} LLM '
-                     f'calls · {s["tokens"]:,} tokens</div><div class="lp-muted">{html.escape(s["rows"])}{extra}</div></div>')
+                     f'<div class="lp-muted">{stats}</div><div class="lp-muted">{html.escape(s["rows"])}{extra}</div></div>')
         if i < len(stages) - 1:
             cells.append(f'<div class="link">{"⇄" if (s["key"] == "correlation" and zoomed) else "→"}</div>')
     return '<div class="lp-pipe">' + "".join(cells) + "</div>"

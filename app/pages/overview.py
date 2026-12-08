@@ -29,7 +29,8 @@ order = data.services(rid)
 # ---------------------------------------------------------------- demo mode
 head = st.columns([6, 2], vertical_alignment="center")
 head[0].caption(f"Run {rid} · input {run.get('input_path')} · finished {ui.ts(run.get('finished_at'))}")
-if head[1].button("Demo mode", icon=":material/slideshow:", help="Loads the known failure scenario and walks the demo path"):
+if head[1].container(horizontal=True, horizontal_alignment="right").button(
+        "Demo mode", icon=":material/slideshow:", help="Loads the known failure scenario and walks the demo path"):
     known = dict(data.datasets()).get("OpenStack full (known failure)")
     if known and str(run.get("input_path")) != known and not ss.get("job"):
         ss["job"] = runner.start(known)
@@ -47,34 +48,32 @@ err_now = float(w["n_error"].sum()) / max(1.0, float(w["n_logs"].sum())) if not 
 err_base = float(base_w["n_error"].sum()) / max(1.0, float(base_w["n_logs"].sum())) if not base_w.empty else None
 top = max(preds, key=lambda p: p["risk_score"]) if preds else None
 
-cols = st.columns(6)
-cols[0].markdown(ui.stat_tile("Lines analysed", f"{int(run.get('n_lines') or 0):,}",
-                              sub=f"parse rate {100 * float(run.get('parse_rate') or 0):.1f} %",
-                              spark=ui.sparkline(vol.tolist())), unsafe_allow_html=True)
-cols[1].markdown(ui.stat_tile("Services", f"{len(order)}", sub=", ".join(order[:3]) + (" …" if len(order) > 3 else "")),
-                 unsafe_allow_html=True)
-cols[2].markdown(ui.stat_tile("Anomalies", f"{len(real)}",
-                              sub=f"{by_sev['high']} critical · {by_sev['medium']} major · {by_sev['low']} minor",
-                              spark=ui.sparkline(per_win.tolist(), theme.STATUS["critical"][0])), unsafe_allow_html=True)
-cols[3].markdown(ui.stat_tile("Active incidents", f"{len(incs)}",
-                              sub=f"{sum(1 for i in incs if i.get('needs_review'))} need human review"),
-                 unsafe_allow_html=True)
+kpis = [
+    ui.stat_tile("Lines analysed", f"{int(run.get('n_lines') or 0):,}",
+                 sub=f"parse rate {100 * float(run.get('parse_rate') or 0):.1f} %", spark=ui.sparkline(vol.tolist())),
+    ui.stat_tile("Services", f"{len(order)}", sub=html.escape(", ".join(order[:3]) + (" …" if len(order) > 3 else ""))),
+    ui.stat_tile("Anomalies", f"{len(real)}",
+                 sub=f"{by_sev['high']} critical · {by_sev['medium']} major · {by_sev['low']} minor",
+                 spark=ui.sparkline(per_win.tolist(), theme.STATUS["critical"][0])),
+    ui.stat_tile("Active incidents", f"{len(incs)}", sub=f"{sum(1 for i in incs if i.get('needs_review'))} need human review"),
+]
 if top:
     role, label = theme.RISK[top["risk"]]
     eta = (f"{top['eta_minutes_low']:.0f}–{top['eta_minutes_high']:.0f} min to threshold"
            if top.get("eta_minutes_low") is not None else "no rising trend")
-    cols[4].markdown(ui.stat_tile("Highest risk", html.escape(top["service"]), sub=f"{ui.badge(role, label)} {eta}",
-                                  text_value=True,
-                                  help_text=f"{top['prediction_id']}, as of {(top.get('drivers') or {}).get('as_of')}"),
-                     unsafe_allow_html=True)
+    kpis.append(ui.stat_tile("Highest risk", html.escape(top["service"]), sub=f"{ui.badge(role, label)}<br>{eta}",
+                             text_value=True,
+                             help_text=f"{top['prediction_id']}, as of {(top.get('drivers') or {}).get('as_of')}"))
 else:
-    cols[4].markdown(ui.stat_tile("Highest risk", "–", sub="no prediction in this range"), unsafe_allow_html=True)
+    kpis.append(ui.stat_tile("Highest risk", "–", sub="no prediction in this range"))
 if err_now is not None and err_base is not None:
     d = 100 * (err_now - err_base)
-    cols[5].markdown(ui.stat_tile("Error rate", f"{100 * err_now:.2f} %",
-                                  delta=f"{'▲' if d > 0 else '▼'} {abs(d):.2f} pts vs baseline {100 * err_base:.2f} %",
-                                  good=d <= 0, help_text="errors / lines in the scope vs the normal period"),
-                     unsafe_allow_html=True)
+    kpis.append(ui.stat_tile("Error rate", f"{100 * err_now:.2f} %",
+                             delta=f"{'▲' if d > 0 else '▼'} {abs(d):.2f} pts vs baseline {100 * err_base:.2f} %",
+                             good=d <= 0, help_text="errors / lines in the scope vs the normal period"))
+ui.md(ui.tile_grid(kpis))
+CARD_H = 228 if theme.projector() else 178
+RISK_H = 330 if theme.projector() else 262
 
 # ---------------------------------------------------------------- service health grid
 st.subheader("Service health")
@@ -92,11 +91,11 @@ for s in (data.svc_filter() or order):
     worst = max(roles, key=lambda r: theme.RANK[r]) if roles else "good"
     tiles.append((theme.RANK[worst], s, worst, sa, p))
 tiles.sort(key=lambda x: (-x[0], x[1]))
-grid = st.columns(min(4, max(1, len(tiles))))
+grid = st.columns(len(tiles) if 1 <= len(tiles) <= 5 else 4)  # up to 5 services on one row, no orphan card
 for k, (_, s, worst, sa, p) in enumerate(tiles[:16]):
     sw = w[w["service"] == s].sort_values("window_start") if not w.empty else w
     p95 = sw["p95_latency_ms"].dropna() if not sw.empty else pd.Series(dtype=float)
-    with grid[k % len(grid)].container(border=True):
+    with grid[k % len(grid)].container(border=True, height=CARD_H):
         ui.md(f'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
               f'<b><span style="color:{data.color_of(s, rid)}">■</span> {html.escape(s)}</b>'
               f'{ui.badge(worst, theme.STATUS[worst][2])}</div>')
@@ -126,7 +125,7 @@ else:
         eta = (f"{p['eta_minutes_low']:.0f}–{p['eta_minutes_high']:.0f} min to threshold ({p.get('eta_confidence')})"
                if p.get("eta_minutes_low") is not None else "no rising trend")
         score_badge = ui.risk_badge(p["risk"], f" · {p['risk_score']:.0f}")
-        with rc[k].container(border=True):
+        with rc[k].container(border=True, height=RISK_H):
             ui.md(f"<b>{html.escape(p['service'])}</b> · {p['prediction_id']}<br>{score_badge}"
                   f"<div class='lp-muted'>as of {html.escape(str(d.get('as_of')))} ({html.escape(str(d.get('label')))}) · {eta}</div>"
                   f"<div style='margin-top:6px'><b>Why:</b> {html.escape(str(f0.get('detail') or f0.get('factor') or '–'))}</div>"

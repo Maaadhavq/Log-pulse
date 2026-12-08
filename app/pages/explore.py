@@ -104,7 +104,7 @@ EVENTS = [("Errors", ke.get("errors"), "n_error", "level:ERROR"), ("Warnings", k
           ("Connection", ke.get("conn_refused"), "kw_conn_refused", "connection|refused|unreachable")]
 kc = st.columns(len(EVENTS))
 for k, (label, n, col, pat) in enumerate(EVENTS):
-    with kc[k].container(border=True):
+    with kc[k].container(border=True, height=190 if theme.projector() else 152):
         series = []
         if not agg.empty and col is not None:
             series = (agg[list(col)].sum(axis=1) if isinstance(col, tuple) else agg[col]).tolist()

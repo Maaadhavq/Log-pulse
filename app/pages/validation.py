@@ -21,20 +21,18 @@ SCEN = {"S1": "Errors ramp up before a failure", "S2": "RAM climbs before a slow
 
 
 def tiles(m: dict, fa_per_h, lead, lead_note: str = "") -> None:
-    c = st.columns(5)
-    c[0].markdown(ui.stat_tile("Precision", f"{m.get('precision')}",
-                               sub="of the alarms, how many were real"), unsafe_allow_html=True)
-    c[1].markdown(ui.stat_tile("Recall", f"{m.get('recall')}", sub="of the real failures, how many we caught"),
-                  unsafe_allow_html=True)
-    c[2].markdown(ui.stat_tile("F1", f"{m.get('f1')}", sub="balance of the two"), unsafe_allow_html=True)
-    c[3].markdown(ui.stat_tile("False alarms / hour", "–" if fa_per_h is None else f"{fa_per_h:.3g}",
-                               sub="alarms with no labelled failure"), unsafe_allow_html=True)
     if lead is None:
-        c[4].markdown(ui.stat_tile("Lead time", "–", sub="not computed for this data"), unsafe_allow_html=True)
+        lead_tile = ui.stat_tile("Lead time", "–", sub="not computed for this data")
     else:
         txt = f"warned {lead:.1f} min before failure" if lead > 0 else f"detected {abs(lead):.1f} min after it started"
-        c[4].markdown(ui.stat_tile("Lead time", f"{lead:+.1f} min", sub=txt, good=lead > 0, help_text=lead_note),
-                      unsafe_allow_html=True)
+        lead_tile = ui.stat_tile("Lead time", f"{lead:+.1f} min", sub=txt, good=lead > 0, help_text=lead_note)
+    ui.md(ui.tile_grid([
+        ui.stat_tile("Precision", f"{m.get('precision')}", sub="of the alarms, how many were real"),
+        ui.stat_tile("Recall", f"{m.get('recall')}", sub="of the real failures, how many we caught"),
+        ui.stat_tile("F1", f"{m.get('f1')}", sub="balance of the two"),
+        ui.stat_tile("False alarms / hour", "–" if fa_per_h is None else f"{fa_per_h:.3g}",
+                     sub="alarms with no labelled failure"),
+        lead_tile]))
 
 
 def confusion(tp: int, fp: int, fn: int, tn: int | None, unit: str) -> None:
@@ -140,10 +138,11 @@ else:
     tests = pd.DataFrame(stress.get("tests") or [])
     sym = {"PASS": "✓ pass", "FAIL": "⬣ fail", "PARTIAL": "▲ partial", "INFO": "· info", "N/A": "· n/a",
            "NOT RUN": "· not run"}
-    c = st.columns(4)
-    for k, (lab, st_) in enumerate((("Pass", "PASS"), ("Partial", "PARTIAL"), ("Fail", "FAIL"), ("Info / n/a", None))):
+    counts = []
+    for lab, st_ in (("Pass", "PASS"), ("Partial", "PARTIAL"), ("Fail", "FAIL"), ("Info / n/a", None)):
         n = int((tests["status"] == st_).sum()) if st_ else int((~tests["status"].isin(["PASS", "PARTIAL", "FAIL"])).sum())
-        c[k].markdown(ui.stat_tile(lab, f"{n}", sub=f"of {len(tests)} checks"), unsafe_allow_html=True)
+        counts.append(ui.stat_tile(lab, f"{n}", sub=f"of {len(tests)} checks"))
+    ui.md(ui.tile_grid(counts))
     view = tests.assign(status=tests["status"].map(lambda x: sym.get(x, x)))[["test", "name", "target", "result", "status"]]
     st.dataframe(view, hide_index=True, width="stretch", row_height=ui.row_height(),
                  column_config={"result": st.column_config.TextColumn("result", width="large")})

@@ -43,13 +43,13 @@ def status() -> None:
         ui.empty("The live API is not running. Start it with `python -m logpulse serve` (Docker: the api service), then "
                  "stream logs: `python scripts/ship_logs.py data/raw/OpenStack --rate 5000`.")
         return
-    c = st.columns(4)
-    c[0].markdown(ui.stat_tile("Lines received", f"{s['received_total']:,}"), unsafe_allow_html=True)
-    c[1].markdown(ui.stat_tile("Waiting for analysis", f"{s['pending_lines']:,}"), unsafe_allow_html=True)
-    c[2].markdown(ui.stat_tile("Analysed", f"{s['analyzed_lines']:,}"), unsafe_allow_html=True)
     run_badge = ui.badge("warning", "analysing") if s.get("analysis_running") else ui.badge("good", "idle")
-    c[3].markdown(ui.stat_tile("Analysis", run_badge, sub=f"every {s.get('interval_s')} s · server peak "
-                                                         f"{s.get('peak_memory_mb')} MB"), unsafe_allow_html=True)
+    ui.md(ui.tile_grid([
+        ui.stat_tile("Lines received", f"{s['received_total']:,}"),
+        ui.stat_tile("Waiting for analysis", f"{s['pending_lines']:,}"),
+        ui.stat_tile("Analysed", f"{s['analyzed_lines']:,}"),
+        ui.stat_tile("Analysis", run_badge, sub=f"every {s.get('interval_s')} s · server peak {s.get('peak_memory_mb')} MB",
+                     text_value=True)]))
     left, right = st.columns([2, 3])
     with left:
         st.markdown("**Sources**")

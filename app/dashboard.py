@@ -62,45 +62,46 @@ def llm_pill() -> str:
     return ui.chip(f"LLM {prov}: no calls this run")
 
 
-def top_bar() -> None:
+def control_strip() -> None:
+    """Every global control in one bordered strip of two aligned rows, spanning the same width as the page below."""
     sets = data.datasets()
-    labels = [s[0] for s in sets]
+    labels = [x[0] for x in sets]
     current = (data.run_row(rid).get("input_path") or "") if rid else ""
     idx = next((i for i, (_, p) in enumerate(sets) if Path(p).resolve() == Path(current).resolve()), 0) if current else 0
-    bar = st.container(horizontal=True, wrap=True, vertical_alignment="bottom", gap="medium")
-    pick = bar.selectbox("Dataset", labels, index=idx if labels else None, key="dataset", width=300,
-                         help="The current run's input is preselected; pick another and press Run pipeline")
-    if bar.button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
-                  width="content"):
-        path = dict(sets).get(pick)
-        if path:
-            ss["job"] = runner.start(path)
-            st.rerun()
-    bar.segmented_control("Time range", data.PRESETS, key="range_preset", width="content")
-    bar.markdown(f'<div style="padding-bottom:8px">{llm_pill()}</div>', unsafe_allow_html=True, width="content")
-    with bar.popover(":material/contrast:", help="Theme", width="content"):
-        st.markdown(f"Now: **{theme.tokens()['mode']}**. Dark is the default for ops rooms and projectors. "
-                    "Switch with the **⋮** menu (top right) → **Settings** → **Theme**: Light, Dark or System. "
-                    "Charts and badges follow automatically.")
-    bar.toggle("Projector", key="projector", width="content",
-               help="Projector mode: 18 px text, taller rows, hides secondary panels")
-
-
-def filter_row() -> None:
-    if not rid:
-        return
-    lo, hi = data.time_bounds(rid)
-    c = st.columns([3, 5, 2], vertical_alignment="bottom")
-    c[0].multiselect("Services", data.services(rid), key="svc_filter", placeholder="All services")
-    if ss.get("range_preset") == "Custom" and lo is not None:
-        ss.setdefault("custom_range", (lo.to_pydatetime(), hi.to_pydatetime()))
-        c[1].slider("Custom range", min_value=lo.to_pydatetime(), max_value=hi.to_pydatetime(), key="custom_range",
-                    format="MM-DD HH:mm")
-    t0, t1 = data.selected_range(rid)
-    if t0 is not None:
-        c[2 if ss.get("range_preset") == "Custom" else 1].caption(
-            f"Scope: {ui.ts(t0)} → {ui.ts(t1)} ({ui.duration(t0, t1)})"
-            + (f" · {len(ss['svc_filter'])} service(s)" if ss["svc_filter"] else " · all services"))
+    with st.container(border=True, key="controls"):
+        r1 = st.columns([3.4, 1.4, 3.6, 3.2], vertical_alignment="bottom", gap="medium")
+        pick = r1[0].selectbox("Dataset", labels, index=idx if labels else None, key="dataset")
+        if r1[1].button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
+                        width="stretch", help="Runs all four agents on the selected dataset"):
+            path = dict(sets).get(pick)
+            if path:
+                ss["job"] = runner.start(path)
+                st.rerun()
+        r1[2].segmented_control("Time range", data.PRESETS, key="range_preset", width="stretch")
+        with r1[3]:
+            g = st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small")
+            g.markdown(llm_pill(), unsafe_allow_html=True, width="content")
+            with g.popover(":material/contrast:", help="Theme: Light or Dark", width="content"):
+                st.markdown(f"Now: **{theme.tokens()['mode']}**. Dark is the default for ops rooms and projectors. "
+                            "Switch with the **⋮** menu (top right) → **Settings** → **Theme**: Light, Dark or System. "
+                            "Charts and badges follow automatically.")
+            g.toggle("Projector", key="projector", width="content",
+                     help="Projector mode: 18 px text, taller rows, hides secondary panels")
+        if not rid:
+            return
+        lo, hi = data.time_bounds(rid)
+        r2 = st.columns([3.4, 8.2], vertical_alignment="center", gap="medium")
+        r2[0].multiselect("Services", data.services(rid), key="svc_filter", placeholder="All services",
+                          label_visibility="collapsed")
+        with r2[1]:
+            if ss.get("range_preset") == "Custom" and lo is not None:
+                ss.setdefault("custom_range", (lo.to_pydatetime(), hi.to_pydatetime()))
+                st.slider("Custom range", min_value=lo.to_pydatetime(), max_value=hi.to_pydatetime(),
+                          key="custom_range", format="MM-DD HH:mm", label_visibility="collapsed")
+            t0, t1 = data.selected_range(rid)
+            if t0 is not None:
+                st.caption(f"Scope: {ui.ts(t0)} → {ui.ts(t1)} ({ui.duration(t0, t1)})"
+                           + (f" · {len(ss['svc_filter'])} service(s)" if ss["svc_filter"] else " · all services"))
 
 
 @st.fragment(run_every=1.0)
@@ -111,10 +112,11 @@ def job_progress() -> None:
         return
     stages = ui.pipeline_state(trace.read_trace(jid))
     state = {"running": "running", "done": "complete", "partial": "error", "failed": "error"}[j["status"]]
-    with st.status(f"Run pipeline: {Path(j['path']).name} · {j['status']}", state=state, expanded=True):
-        ui.md(ui.pipeline_html(stages, zoomed=any(s.get("passes", 1) > 1 for s in stages)))
-        if j.get("error"):
-            st.error(j["error"])
+    # not a `with` block: st.status marks itself complete when a with-block ends, even mid-run
+    box = st.status(f"Run pipeline: {Path(j['path']).name} · {j['status']}", state=state, expanded=True)
+    box.markdown(ui.pipeline_html(stages, zoomed=any(x.get("passes", 1) > 1 for x in stages)), unsafe_allow_html=True)
+    if j.get("error"):
+        box.error(j["error"])
     if j["status"] != "running":
         ss["job"] = None
         st.cache_data.clear()
@@ -159,8 +161,7 @@ if (!doc.__lpKeys) { doc.__lpKeys = true; let armed = false, timer = null;
 </script>""", unsafe_allow_javascript=True)
 
 
-top_bar()
-filter_row()
+control_strip()
 job_progress()
 demo_banner()
 pg.run()

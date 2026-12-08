@@ -100,7 +100,7 @@ def css() -> str:
   --lp-grid:{t['grid']}; --lp-axis:{t['axis']}; --lp-border:{t['border']}; --lp-accent:{t['accent']};
   --lp-good:{t['good_text']}; --lp-bad:{t['bad_text']}; --lp-wash:{t['wash']}; }}
 html, body, [data-testid="stAppViewContainer"] {{ font-size:{base}px; }}
-.block-container {{ padding-top: 3.2rem; max-width: 1600px; }}
+.block-container {{ padding: 2.4rem 2.4rem 3rem 2.4rem; max-width: 1560px; }}
 *:focus-visible {{ outline: 2px solid var(--lp-accent) !important; outline-offset: 2px; }}
 @media (prefers-reduced-motion: reduce) {{ * {{ animation: none !important; transition: none !important; }} }}
 .lp-card {{ background: var(--lp-surface); border: 1px solid var(--lp-border); border-radius: 8px; padding: 14px 16px;
@@ -139,4 +139,14 @@ html, body, [data-testid="stAppViewContainer"] {{ font-size:{base}px; }}
 .lp-pipe .link {{ align-self:center; color: var(--lp-ink2); }}
 .lp-kv td {{ padding: 2px 10px 2px 0; vertical-align: top; }} .lp-kv td:first-child {{ color: var(--lp-ink2); white-space:nowrap; }}
 [data-testid="stDataFrame"] {{ font-variant-numeric: tabular-nums; }}
+.stApp h1 {{ font-size: {base * 2.15:.0f}px !important; line-height: 1.2 !important; padding: 0.6rem 0 0.1rem 0 !important; }}
+.stApp h2, .stApp h3 {{ font-size: {base * 1.35:.0f}px !important; padding-top: 0.9rem !important; }}
+.st-key-controls {{ background: var(--lp-surface); }}
+.lp-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 2px 0 10px 0;
+  align-items: stretch; }}
+.lp-grid > .lp-card {{ height: 100%; box-sizing: border-box; }}
+.lp-tile {{ display: flex; flex-direction: column; gap: 2px; min-height: {base * 9:.0f}px; }}
+.lp-tile .lp-spark {{ margin-top: auto; padding-top: 8px; }}
+.lp-pipe .stage {{ display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
+  min-height: {base * 8.5:.0f}px; }}
 </style>"""

@@ -47,7 +47,7 @@ cc = st.columns(min(4, len(cards)))
 for k, p in enumerate(cards[:8]):
     role = theme.RISK[p["risk"]][0]
     d = p.get("drivers") or {}
-    with cc[k % len(cc)].container(border=True):
+    with cc[k % len(cc)].container(border=True, height=250 if theme.projector() else 204):
         ui.md(f"<b><span style='color:{data.color_of(p['service'], rid)}'>■</span> {html.escape(p['service'])}</b> "
               f"<span class='lp-muted'>{p['prediction_id']}</span><br>{ui.risk_badge(p['risk'])}"
               f"<div style='display:flex;justify-content:space-between'><span class='lp-muted'>risk score</span>"

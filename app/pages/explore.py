@@ -102,17 +102,24 @@ EVENTS = [("Errors", ke.get("errors"), "n_error", "level:ERROR"), ("Warnings", k
           ("Slow requests", ke.get("slow_requests"), None, "time: "),
           ("Resource", (ke.get("oom") or 0) + (ke.get("disk") or 0), ("kw_oom", "kw_disk"), "memory|disk|ram"),
           ("Connection", ke.get("conn_refused"), "kw_conn_refused", "connection|refused|unreachable")]
-kc = st.columns(len(EVENTS))
-for k, (label, n, col, pat) in enumerate(EVENTS):
-    with kc[k].container(border=True, height=190 if theme.projector() else 152):
-        series = []
-        if not agg.empty and col is not None:
-            series = (agg[list(col)].sum(axis=1) if isinstance(col, tuple) else agg[col]).tolist()
-        ui.md(f"<div class='lp-label lp-muted'>{label}</div><div style='font-size:1.6em;font-weight:600'>"
-              f"{int(n or 0):,}</div>{ui.sparkline(series, t['ink2'], w=110, h=22)}")
-        if st.button("Patterns", key=f"ke_{k}", type="tertiary", icon=":material/filter_list:", disabled=not n):
-            ss["pattern_query"] = pat
-            st.rerun()
+tiles = []
+for label, n, col, pat in EVENTS:
+    series = []
+    if not agg.empty and col is not None:
+        series = (agg[list(col)].sum(axis=1) if isinstance(col, tuple) else agg[col]).tolist()
+    tiles.append(ui.stat_tile(label, f"{int(n or 0):,}", spark=ui.sparkline(series, t["ink2"], w=120, h=24)))
+ui.md(ui.tile_grid(tiles))
+PATTERN_OF = {label: pat for label, n, col, pat in EVENTS if n}
+
+
+def _show_patterns() -> None:
+    pick = ss.get("ke_pick")
+    if pick:
+        ss["pattern_query"] = PATTERN_OF[pick]
+    ss["ke_pick"] = None  # allowed in the widget's own callback: the chip can be picked again
+
+
+st.pills("Show the patterns behind", list(PATTERN_OF), selection_mode="single", key="ke_pick", on_change=_show_patterns)
 if ke.get("errors_from_words"):
     st.caption(f"{ke['errors_from_words']:,} more lines look like errors from their words only (no level field); "
                "they are shown but never vote.")

@@ -6,6 +6,7 @@ Pages live in app/pages/; shared code in app/ui/. Numbers come only from the pub
 """
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 import pandas as pd
@@ -63,45 +64,45 @@ def llm_pill() -> str:
 
 
 def control_strip() -> None:
-    """Every global control in one bordered strip of two aligned rows, spanning the same width as the page below."""
+    """Every global control in one bordered strip: a slim status toolbar, then the controls at fixed widths that wrap
+    as whole items on narrow windows (nothing is ever squeezed or cut off)."""
     sets = data.datasets()
     labels = [x[0] for x in sets]
     current = (data.run_row(rid).get("input_path") or "") if rid else ""
     idx = next((i for i, (_, p) in enumerate(sets) if Path(p).resolve() == Path(current).resolve()), 0) if current else 0
     with st.container(border=True, key="controls"):
-        r1 = st.columns([3.4, 1.4, 3.6, 3.2], vertical_alignment="bottom", gap="medium")
-        pick = r1[0].selectbox("Dataset", labels, index=idx if labels else None, key="dataset")
-        if r1[1].button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
-                        width="stretch", help="Runs all four agents on the selected dataset"):
+        tools = st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small")
+        tools.markdown(llm_pill(), unsafe_allow_html=True, width="content")
+        with tools.popover(":material/contrast:", help="Theme: Light or Dark", width="content"):
+            st.markdown(f"Now: **{theme.tokens()['mode']}**. Dark is the default for ops rooms and projectors. "
+                        "Switch with the **⋮** menu (top right) → **Settings** → **Theme**: Light, Dark or System. "
+                        "Charts and badges follow automatically.")
+        tools.toggle("Projector", key="projector", width="content",
+                     help="Projector mode: 18 px text, taller rows, hides secondary panels")
+        row = st.container(horizontal=True, wrap=True, vertical_alignment="bottom", gap="medium")
+        pick = row.selectbox("Dataset", labels, index=idx if labels else None, key="dataset", width=330)
+        if row.button("Run pipeline", type="primary", icon=":material/play_arrow:", disabled=bool(ss.get("job")),
+                      width="content", help="Runs all four agents on the selected dataset"):
             path = dict(sets).get(pick)
             if path:
                 ss["job"] = runner.start(path)
                 st.rerun()
-        r1[2].segmented_control("Time range", data.PRESETS, key="range_preset", width="stretch")
-        with r1[3]:
-            g = st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center", gap="small")
-            g.markdown(llm_pill(), unsafe_allow_html=True, width="content")
-            with g.popover(":material/contrast:", help="Theme: Light or Dark", width="content"):
-                st.markdown(f"Now: **{theme.tokens()['mode']}**. Dark is the default for ops rooms and projectors. "
-                            "Switch with the **⋮** menu (top right) → **Settings** → **Theme**: Light, Dark or System. "
-                            "Charts and badges follow automatically.")
-            g.toggle("Projector", key="projector", width="content",
-                     help="Projector mode: 18 px text, taller rows, hides secondary panels")
+        row.segmented_control("Time range", data.PRESETS, key="range_preset", width="content")
         if not rid:
             return
         lo, hi = data.time_bounds(rid)
-        r2 = st.columns([3.4, 8.2], vertical_alignment="center", gap="medium")
-        r2[0].multiselect("Services", data.services(rid), key="svc_filter", placeholder="All services",
-                          label_visibility="collapsed")
-        with r2[1]:
-            if ss.get("range_preset") == "Custom" and lo is not None:
-                ss.setdefault("custom_range", (lo.to_pydatetime(), hi.to_pydatetime()))
-                st.slider("Custom range", min_value=lo.to_pydatetime(), max_value=hi.to_pydatetime(),
-                          key="custom_range", format="MM-DD HH:mm", label_visibility="collapsed")
-            t0, t1 = data.selected_range(rid)
-            if t0 is not None:
-                st.caption(f"Scope: {ui.ts(t0)} → {ui.ts(t1)} ({ui.duration(t0, t1)})"
-                           + (f" · {len(ss['svc_filter'])} service(s)" if ss["svc_filter"] else " · all services"))
+        row2 = st.container(horizontal=True, wrap=True, vertical_alignment="center", gap="medium")
+        row2.multiselect("Services", data.services(rid), key="svc_filter", placeholder="All services",
+                         label_visibility="collapsed", width=330)
+        if ss.get("range_preset") == "Custom" and lo is not None:
+            ss.setdefault("custom_range", (lo.to_pydatetime(), hi.to_pydatetime()))
+            row2.slider("Custom range", min_value=lo.to_pydatetime(), max_value=hi.to_pydatetime(), key="custom_range",
+                        format="MM-DD HH:mm", label_visibility="collapsed", width=420)
+        t0, t1 = data.selected_range(rid)
+        if t0 is not None:
+            scope = (f"Scope: {ui.ts(t0)} → {ui.ts(t1)} ({ui.duration(t0, t1)})"
+                     + (f" · {len(ss['svc_filter'])} service(s)" if ss["svc_filter"] else " · all services"))
+            row2.markdown(f"<span class='lp-muted'>{html.escape(scope)}</span>", unsafe_allow_html=True, width="content")
 
 
 @st.fragment(run_every=1.0)
@@ -164,5 +165,12 @@ if (!doc.__lpKeys) { doc.__lpKeys = true; let armed = false, timer = null;
 control_strip()
 job_progress()
 demo_banner()
-pg.run()
+try:
+    pg.run()
+except Exception as exc:  # Streamlit's stop / rerun / page switch are BaseException and pass straight through
+    ui.md(f"<div class='lp-card' style='border-left:4px solid {theme.STATUS['critical'][0]}'><b>This page hit an "
+          f"error</b><div class='lp-muted'>{html.escape(type(exc).__name__)}: {html.escape(str(exc))[:300]}</div>"
+          "<div class='lp-muted'>The other pages still work. The details below help the team fix it.</div></div>")
+    with st.expander("Error details"):
+        st.exception(exc)
 shortcuts()

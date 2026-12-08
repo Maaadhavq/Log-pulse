@@ -8,6 +8,7 @@ import html
 import json
 import re
 from datetime import datetime
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -58,6 +59,25 @@ def nice_signal(text) -> str:
         return (f"{METRIC_LABEL.get(metric, metric)} {fmt_metric(metric, float(m.group(2)))} vs "
                 f"{fmt_metric(metric, float(m.group(3)))} normal{z}")
     return SIG_RE.sub(repl, str(text or ""))
+
+
+def eta_text(p: dict, with_confidence: bool = True) -> str:
+    """Time to the alarm level. The upper bound is missing when the trend is too uncertain to cap it."""
+    lo, hi = p.get("eta_minutes_low"), p.get("eta_minutes_high")
+    if lo is None:
+        return "no rising trend"
+    if lo == 0 and hi in (0, None):
+        return "already above its alarm level"
+    rng = f"{lo:.0f}–{hi:.0f} min" if hi is not None else f"{lo:.0f}+ min"
+    conf = f" ({p.get('eta_confidence')} confidence)" if with_confidence and p.get("eta_confidence") else ""
+    return f"{rng} to threshold{conf}"
+
+
+def input_label(path) -> str:
+    p = str(path or "").replace("\\", "/").rstrip("/")
+    if p.endswith("live/snapshot"):
+        return "live stream (logs received over the API)"
+    return Path(p).name or p
 
 
 def ts(v) -> str:
@@ -142,7 +162,7 @@ def stat_tile(label: str, value: str, sub: str = "", delta: str = "", good: bool
 
 def tile_grid(tiles: list[str]) -> str:
     """Tiles side by side with equal heights and even gaps; wraps on narrow screens."""
-    return '<div class="lp-grid">' + "".join(tiles) + "</div>"
+    return f'<div class="lp-grid n{len(tiles)}">' + "".join(tiles) + "</div>"
 
 
 def meter(value: float, role: str) -> str:

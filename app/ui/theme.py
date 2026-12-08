@@ -145,6 +145,16 @@ html, body, [data-testid="stAppViewContainer"] {{ font-size:{base}px; }}
 .lp-grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 2px 0 10px 0;
   align-items: stretch; }}
 .lp-grid > .lp-card {{ height: 100%; box-sizing: border-box; }}
+/* fixed column counts so rows never end ragged: 6 -> 6 | 3+3 | 2+2+2, 4 -> 4 | 2+2, 5 -> 5 | 3+2 */
+.lp-grid.n6 {{ grid-template-columns: repeat(6, minmax(0, 1fr)); }}
+.lp-grid.n5 {{ grid-template-columns: repeat(5, minmax(0, 1fr)); }}
+.lp-grid.n4 {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }}
+.lp-grid.n7 {{ grid-template-columns: repeat(7, minmax(0, 1fr)); }}
+@media (max-width: 1500px) {{ .lp-grid.n6 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }}
+  .lp-grid.n7 {{ grid-template-columns: repeat(4, minmax(0, 1fr)); }} }}
+@media (max-width: 1000px) {{ .lp-grid.n6, .lp-grid.n4, .lp-grid.n7 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
+  .lp-grid.n5 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
+@media (max-width: 640px) {{ .lp-grid.n6, .lp-grid.n5, .lp-grid.n4, .lp-grid.n7 {{ grid-template-columns: 1fr; }} }}
 .lp-tile {{ display: flex; flex-direction: column; gap: 2px; min-height: {base * 9:.0f}px; }}
 .lp-tile .lp-spark {{ margin-top: auto; padding-top: 8px; }}
 .lp-pipe .stage {{ display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;

@@ -28,7 +28,7 @@ order = data.services(rid)
 
 # ---------------------------------------------------------------- demo mode
 head = st.columns([6, 2], vertical_alignment="center")
-head[0].caption(f"Run {rid} · input {run.get('input_path')} · finished {ui.ts(run.get('finished_at'))}")
+head[0].caption(f"Run {rid} · {ui.input_label(run.get('input_path'))} · finished {ui.ts(run.get('finished_at'))}")
 if head[1].container(horizontal=True, horizontal_alignment="right").button(
         "Demo mode", icon=":material/slideshow:", help="Loads the known failure scenario and walks the demo path"):
     known = dict(data.datasets()).get("OpenStack full (known failure)")
@@ -59,8 +59,7 @@ kpis = [
 ]
 if top:
     role, label = theme.RISK[top["risk"]]
-    eta = (f"{top['eta_minutes_low']:.0f}–{top['eta_minutes_high']:.0f} min to threshold"
-           if top.get("eta_minutes_low") is not None else "no rising trend")
+    eta = ui.eta_text(top, with_confidence=False)
     kpis.append(ui.stat_tile("Highest risk", html.escape(top["service"]), sub=f"{ui.badge(role, label)}<br>{eta}",
                              text_value=True,
                              help_text=f"{top['prediction_id']}, as of {(top.get('drivers') or {}).get('as_of')}"))
@@ -122,8 +121,7 @@ else:
         d = p.get("drivers") or {}
         f0 = (d.get("factors") or [{}])[0]
         act = (p.get("actions") or [{}])[0]
-        eta = (f"{p['eta_minutes_low']:.0f}–{p['eta_minutes_high']:.0f} min to threshold ({p.get('eta_confidence')})"
-               if p.get("eta_minutes_low") is not None else "no rising trend")
+        eta = ui.eta_text(p)
         score_badge = ui.risk_badge(p["risk"], f" · {p['risk_score']:.0f}")
         with rc[k].container(border=True, height=RISK_H):
             ui.md(f"<b>{html.escape(p['service'])}</b> · {p['prediction_id']}<br>{score_badge}"

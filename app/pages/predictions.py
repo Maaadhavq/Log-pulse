@@ -28,13 +28,7 @@ if not preds:
 
 
 def eta_text(p: dict) -> str:
-    if p.get("eta_minutes_low") is None:
-        return "no rising trend"
-    lo, hi = p["eta_minutes_low"], p.get("eta_minutes_high")
-    if lo == 0 and (hi in (0, None)):
-        return "already above its alarm level"
-    rng = f"{lo:.0f}–{hi:.0f} min" if hi is not None else f"≥ {lo:.0f} min"
-    return f"{rng} to threshold ({p.get('eta_confidence')} confidence)"
+    return ui.eta_text(p)
 
 
 # ---------------------------------------------------------------- risk cards per service

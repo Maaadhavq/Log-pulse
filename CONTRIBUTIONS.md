@@ -1,7 +1,7 @@
 # Contributions
 
 This file is based on the git history of `main` (`git shortlog -sn main`, `git log --author=<name> --stat`).
-Anyone can check it with those commands. As of 8 Dec 2026: Madhav 64 commits, Parit 5, Aarthi 1.
+Anyone can check it with those commands. As of 8 Dec 2026: Madhav 66 commits, Parit 5, Aarthi 1.
 
 ## Madhav: architecture, all four agents, integration
 
@@ -11,9 +11,10 @@ Author of every commit to the core pipeline (`src/logpulse/`, apart from `rca/` 
 - **Log Analysis Agent:** parsing for 7 formats plus a fallback, Drain3 templates, windows and sessions, the baseline, detectors D1–D5, fusion, the normal-spike check, evidence
 - **Correlation Agent:** incidents, the dependency order learned from shared request ids, root-cause candidates, the evidence graph, next steps (`correlate.py`)
 - **Prediction Agent:** risk scoring, trends and time to threshold, precursors, the playbook, the ML metric forecaster with its backtest (`predict.py`, `recommend.py`, `forecast.py`)
-- **Advisor Agent:** intents, read-only tools, answers with evidence (`agents/advisor_agent.py`)
-- LLM layer: Ollama/Qwen, Gemini, Claude, masking, the Verifier, the rules fallback (`llm.py`, `verifier.py`, `masking.py`)
-- Live ingest API, Streamlit dashboard, Docker, Render deployment
+- **Advisor Agent, the Ask chatbot:** intents, read-only tools, answers with cited evidence (`agents/advisor_agent.py`)
+- **LLM integration:** local Qwen through Ollama, Gemini, Claude; masking, the Verifier, the rules fallback (`llm.py`, `verifier.py`, `masking.py`)
+- **The API** (`api.py`, FastAPI): log ingestion, analysis endpoints, the Ask endpoint, the RCA report, serving the UI; live mode (`live.py`)
+- Streamlit dashboard, Docker, Render deployment
 - Evaluation, scenarios S1–S5, stress tests, the unseen-log check, tests, docs
 - Integration of Aarthi's RCA (`rca/bridge.py`) and merge of Parit's frontend
 
@@ -50,7 +51,3 @@ Design ideas from Parit's separate repository were ported into the pipeline by M
 - ranked root-cause candidates
 
 The Parallel Log Processing Engine (PLPE) code is on the `parit` branch only. It is **not merged** and not part of the submitted system.
-
-## Chahanaa
-
-No commits on `main`.

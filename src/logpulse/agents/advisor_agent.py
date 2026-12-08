@@ -29,7 +29,9 @@ STOPWORDS = {"it", "this", "that", "everything", "something", "anything", "the",
 DATE_RE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 ID_RE = re.compile(r"\b([AIP])-(\d{3,4})\b")
 INTENTS = [
-    ("help", re.compile(r"^\s*(hi|hello|hey|help|thanks|thank you|what can you (do|answer)|how do (i|you) use)\b", re.I)),
+    # a greeting only when it is the whole message: "hey, give me a summary" is a summary question
+    ("help", re.compile(r"^\s*(hi|hello|hey|help|thanks|thank you|ok|okay)[\s!.,?]*$|"
+                        r"^\s*(what can you (do|answer)|how do (i|you) use)\b", re.I)),
     ("explain_id", ID_RE),
     ("what_to_do", re.compile(r"\b(what (should|do|can|must) (i|we) do|recommend|next step|next best|how (do|can|to) "
                               r"(i |we )?(fix|resolve|recover)|what action|remediat)", re.I)),
@@ -480,7 +482,8 @@ def answer_with(q, question: str, ctx=None) -> dict:
         if res:
             return _reply("open", res["text"], list(dict.fromkeys(CITE_RE.findall(res["text"]))),
                           "needs human review" in res["text"].lower(), "llm", {"tool_calls": res["tools"]})
-    exp = llm.explain("advisor_answer", {"question": question, **facts}, text, ctx=ctx, agent="advisor")
+    exp = llm.explain("advisor_answer", {"question": question, **facts}, text, ctx=ctx, agent="advisor",
+                      allow_llm=intent != "help")  # the help text has no facts for an LLM to word
     return _reply(intent, exp.text, citations, needs, exp.source, facts)
 
 

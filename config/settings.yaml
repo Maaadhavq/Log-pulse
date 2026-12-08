@@ -57,6 +57,7 @@ risk:
 
 llm:                     # LLM_PROVIDER=anthropic in .env turns it on; none = rules text only
   model: claude-opus-5-5  # override with LLM_MODEL in .env
+  gemini_model: gemini-2.5-flash  # used when LLM_PROVIDER=gemini (free tier); LLM_MODEL overrides
   effort: low            # wording short explanations; the Advisor's tool use gets advisor_effort
   max_tokens: 4000
   max_calls_per_run: 10  # findings 1 + top incidents 3 + top predictions 3 + briefing 2 (+ retries)

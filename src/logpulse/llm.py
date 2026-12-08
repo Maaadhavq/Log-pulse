@@ -3,6 +3,9 @@
 LLM_PROVIDER (from .env):
   anthropic -> Claude through the official SDK. Model from config/settings.yaml `llm.model` (claude-opus-5-5),
                overridable with LLM_MODEL. Credentials: `ant auth login` on a laptop, ANTHROPIC_API_KEY elsewhere.
+  gemini    -> Google Gemini over its REST API (httpx, no extra SDK). Model from `llm.gemini_model`
+               (gemini-2.5-flash), overridable with LLM_MODEL. Key: GEMINI_API_KEY (Google AI Studio, free tier).
+               Words findings, narratives, predictions and Advisor answers; open Advisor questions use rules.
   none      -> rules text, no call (default)
   fake      -> test double; simulates faults with LOGPULSE_LLM_FAULT
                (none_key | timeout | 429 | bad_json | fake_numbers | fake_id)
@@ -74,7 +77,46 @@ def llm_settings(ctx=None) -> dict:
 
 
 def model_name(cfg: dict | None = None) -> str:
-    return (os.environ.get("LLM_MODEL") or (cfg or llm_settings())["model"]).strip()
+    cfg = cfg or llm_settings()
+    default = cfg.get("gemini_model", "gemini-2.5-flash") if provider() == "gemini" else cfg["model"]
+    return (os.environ.get("LLM_MODEL") or default).strip()
+
+
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def _gemini_key() -> str | None:
+    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip() or None
+
+
+def gemini_generate(cfg: dict, system: str, prompt: str, max_tokens: int | None = None) -> dict:
+    """One generateContent call. Returns {"text", "finish", "model", "usage"}; raises on HTTP or network errors."""
+    import httpx
+
+    key = _gemini_key()
+    if not key:
+        raise PermissionError("no_credentials")
+    body = {"systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.2, "maxOutputTokens": int(max_tokens or cfg.get("max_tokens", 4000))}}
+    r = httpx.post(f"{GEMINI_URL}/models/{model_name(cfg)}:generateContent", json=body,
+                   headers={"x-goog-api-key": key}, timeout=float(cfg["timeout_s"]))
+    r.raise_for_status()
+    data = r.json()
+    cand = (data.get("candidates") or [{}])[0]
+    parts = (cand.get("content") or {}).get("parts") or []
+    u = data.get("usageMetadata") or {}
+    return {"text": "".join(p.get("text", "") for p in parts if not p.get("thought")).strip(),
+            "finish": cand.get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason"),
+            "model": data.get("modelVersion") or model_name(cfg),
+            "usage": {"input_tokens": u.get("promptTokenCount"), "output_tokens": u.get("candidatesTokenCount")}}
+
+
+def _gemini_err(e: Exception) -> str:
+    if isinstance(e, PermissionError):
+        return "no_credentials"
+    resp = getattr(e, "response", None)
+    return f"HTTP {resp.status_code}" if resp is not None else type(e).__name__
 
 
 def _client():
@@ -165,6 +207,21 @@ def _anthropic(prompt: str, ctx, agent: str, kind: str) -> str | None:
     return _text(resp) if ok else None
 
 
+def _gemini(prompt: str, ctx, agent: str, kind: str) -> str | None:
+    cfg = llm_settings(ctx)
+    t0 = time.perf_counter()
+    try:
+        out = gemini_generate(cfg, SYSTEM, prompt)
+    except Exception as e:  # no key, HTTP 4xx/5xx (429 = free-tier rate limit), timeout: all end in rules text
+        _record(ctx, agent=agent, kind=kind, ok=False, error=_gemini_err(e),
+                latency_ms=round(1000 * (time.perf_counter() - t0)))
+        return None
+    ok = out["finish"] == "STOP" and bool(out["text"])  # SAFETY / MAX_TOKENS / blocked -> rules text
+    _record(ctx, agent=agent, kind=kind, ok=ok, model=out["model"], stop_reason=out["finish"],
+            latency_ms=round(1000 * (time.perf_counter() - t0)), **out["usage"])
+    return out["text"] if ok else None
+
+
 def _call(prov: str, prompt: str, reference: str, ctx, agent: str, kind: str) -> str | None:
     if not _take_call(ctx):
         return None
@@ -172,6 +229,8 @@ def _call(prov: str, prompt: str, reference: str, ctx, agent: str, kind: str) ->
         return _fake(prompt, reference)
     if prov == "anthropic":
         return _anthropic(prompt, ctx, agent, kind)
+    if prov == "gemini":
+        return _gemini(prompt, ctx, agent, kind)
     return None
 
 
@@ -289,8 +348,11 @@ def selftest() -> dict:
     """`python -m logpulse llm`: one tiny call to check the provider, model and credentials. Never prints secrets."""
     prov = provider()
     out: dict[str, Any] = {"provider": prov}
+    if prov == "gemini":
+        return _gemini_selftest(out)
     if prov != "anthropic":
-        out["note"] = "LLM_PROVIDER is not 'anthropic': every text comes from rules (set it in .env to use Claude)"
+        out["note"] = ("LLM_PROVIDER is not 'anthropic' or 'gemini': every text comes from rules "
+                       "(set it in .env to use an LLM)")
         return out
     cfg = llm_settings()
     out.update(model=model_name(cfg), effort=cfg["effort"])
@@ -306,3 +368,37 @@ def selftest() -> dict:
             out["hint"] = "run `ant auth login`, or set ANTHROPIC_API_KEY in .env (needed in Docker)"
     out["latency_ms"] = round(1000 * (time.perf_counter() - t0))
     return out
+
+
+def _gemini_selftest(out: dict) -> dict:
+    cfg = llm_settings()
+    out.update(model=model_name(cfg), key_set=bool(_gemini_key()))
+    t0 = time.perf_counter()
+    try:
+        r = gemini_generate(cfg, "Reply with the single word OK.", "ping", max_tokens=1000)
+        out.update(ok=r["finish"] == "STOP" and bool(r["text"]), reply=r["text"][:40], served_by=r["model"],
+                   stop_reason=r["finish"], **r["usage"])
+    except Exception as e:
+        out.update(ok=False, error=_gemini_err(e))
+        if out["error"] == "no_credentials":
+            out["hint"] = "set GEMINI_API_KEY in .env (free key from Google AI Studio: aistudio.google.com/apikey)"
+        elif out["error"] == "HTTP 404":
+            out["hint"] = "model not found: set LLM_MODEL in .env to one of available_models"
+            out["available_models"] = _gemini_models()
+        elif out["error"] in ("HTTP 400", "HTTP 403"):
+            out["hint"] = "the key was rejected: check GEMINI_API_KEY (no quotes, no spaces)"
+        elif out["error"] == "HTTP 429":
+            out["hint"] = "free-tier rate limit: wait a minute and retry"
+    out["latency_ms"] = round(1000 * (time.perf_counter() - t0))
+    return out
+
+
+def _gemini_models() -> list[str]:
+    try:
+        import httpx
+
+        r = httpx.get(f"{GEMINI_URL}/models", headers={"x-goog-api-key": _gemini_key() or ""}, timeout=10)
+        return [m["name"].split("/", 1)[-1] for m in r.json().get("models", [])
+                if "generateContent" in (m.get("supportedGenerationMethods") or [])][:20]
+    except Exception:
+        return []

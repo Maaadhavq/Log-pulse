@@ -85,6 +85,144 @@ export async function mount(root, ctx) {
     };
     renderStageOutput(stages);
 
+    // Parallel Log Processing Engine (PLPE) visual pipeline & worker pool cards
+    const plpeSec = root.querySelector("#ag-plpe-section");
+    const plpeSub = root.querySelector("#ag-plpe-subtitle");
+    const plpeBadge = root.querySelector("#ag-plpe-badge");
+    const plpeFlow = root.querySelector("#ag-plpe-flow");
+    const plpeWorkers = root.querySelector("#ag-plpe-workers");
+    const plpeChunks = root.querySelector("#ag-plpe-chunks");
+    const ingestEv = [...events].reverse().find((e) => e.event === "tool" && e.tool === "ingest");
+    const ingOut = ingestEv?.outputs || null;
+    const profPlpe = state.profile?.plpe || null;
+
+    if (ingOut || profPlpe) {
+      plpeSec.classList.remove("hidden");
+      const mode = ingOut?.plpe_mode || profPlpe?.metrics?.mode || "sequential";
+      const nWorkers = Number(ingOut?.workers ?? profPlpe?.metrics?.workers ?? 1);
+      const nChunks = Number(ingOut?.chunks ?? profPlpe?.metrics?.total_chunks ?? 1);
+      const totalEvents = Number(ingOut?.events ?? profPlpe?.metrics?.total_events ?? 0);
+      const recPerS = ingOut?.records_per_s ?? profPlpe?.metrics?.records_per_second ?? 0;
+      const analyzeS = Number(ingOut?.analyze_s ?? profPlpe?.metrics?.analyze_seconds ?? 0);
+      const distS = Number(ingOut?.distribute_s ?? profPlpe?.metrics?.distribute_seconds ?? 0);
+      const parseS = Number(ingOut?.parse_s ?? profPlpe?.metrics?.parse_seconds ?? 0);
+      const drainS = Number(ingOut?.drain_s ?? profPlpe?.metrics?.drain_seconds ?? 0);
+      const aggS = Number(ingOut?.aggregation_s ?? profPlpe?.metrics?.aggregation_seconds ?? 0);
+      const valS = Number(ingOut?.validation_s ?? profPlpe?.metrics?.validation_seconds ?? 0);
+      const peakMb = ingOut?.peak_mb ?? profPlpe?.metrics?.peak_memory_mb;
+      const reason = ingOut?.plan_reason || profPlpe?.plan?.reason || "";
+
+      plpeSub.textContent = reason
+        ? `Inside Log Analysis Agent · ${reason}`
+        : "Inside Log Analysis Agent · Dataset Analyzer → Chunk Distributor → Worker Pool → Aggregator & Drain3 → Validation";
+
+      clear(plpeBadge);
+      plpeBadge.appendChild(statusBadge(mode === "parallel" ? "good" : "info", mode === "parallel" ? `parallel · ${nWorkers} workers` : "sequential · 1 worker"));
+      plpeBadge.appendChild(chip(`${fmtInt(nChunks)} chunk${nChunks === 1 ? "" : "s"}`));
+      if (recPerS) plpeBadge.appendChild(chip(`${fmtInt(Math.round(recPerS))} rec/s`));
+      if (peakMb) plpeBadge.appendChild(chip(`${peakMb} MB RAM`));
+
+      // 5-stage PLPE flow strip
+      const plpeStages = [
+        { step: "1", title: "Dataset Analyzer", detail: `${analyzeS.toFixed(3)}s · ${mode}`, active: true },
+        { step: "2", title: "Chunk Distributor", detail: `${distS.toFixed(3)}s · ${nChunks} chunk(s)`, active: mode === "parallel" },
+        { step: "3", title: `Worker Pool (${nWorkers})`, detail: `${parseS.toFixed(2)}s · ${fmtInt(totalEvents)} events`, active: true, accent: mode === "parallel" },
+        { step: "4", title: "Aggregator + Drain3", detail: `${aggS.toFixed(2)}s (Drain ${drainS.toFixed(2)}s)`, active: mode === "parallel" },
+        { step: "5", title: "Validation Layer", detail: `${valS.toFixed(3)}s · verified`, active: true },
+      ];
+      clear(plpeFlow);
+      plpeStages.forEach((s, idx) => {
+        plpeFlow.appendChild(el("div", { class: `plpe-stage${s.accent ? " plpe-stage-accent" : ""}${s.active ? "" : " plpe-stage-muted"}` }, [
+          el("div", { class: "plpe-stage-head" }, [
+            el("span", { class: "plpe-step-num mono", text: s.step }),
+            el("span", { class: "plpe-stage-title", text: s.title }),
+          ]),
+          el("div", { class: "plpe-stage-meta mono", text: s.detail }),
+        ]));
+        if (idx < plpeStages.length - 1) {
+          plpeFlow.appendChild(el("span", { class: "plpe-arrow", text: "→" }));
+        }
+      });
+
+      // Individual Worker Cards (Worker 1 .. Worker N)
+      let workersList = (ingOut?.workers_detail?.length ? ingOut.workers_detail : profPlpe?.workers_detail) || [];
+      if (!workersList.length) {
+        // Fallback for older traces recorded before workers_detail was added
+        const perWorkerChunks = Math.max(1, Math.ceil(nChunks / Math.max(1, nWorkers)));
+        const perWorkerEvents = Math.round(totalEvents / Math.max(1, nWorkers));
+        workersList = Array.from({ length: Math.max(1, nWorkers) }, (_, i) => ({
+          worker_id: `Worker ${i + 1}`,
+          pid: null,
+          chunks: Math.min(perWorkerChunks, Math.max(0, nChunks - i * perWorkerChunks)),
+          chunk_ids: [],
+          events: i === nWorkers - 1 ? Math.max(0, totalEvents - perWorkerEvents * i) : perWorkerEvents,
+          parse_seconds: parseS,
+          records_per_second: null,
+          mode,
+          estimated: true,
+        }));
+      }
+
+      clear(plpeWorkers);
+      workersList.forEach((w) => {
+        const sharePct = totalEvents > 0 ? Math.min(100, Math.round((Number(w.events || 0) / totalEvents) * 100)) : 0;
+        const chunkPreview = (w.chunk_ids && w.chunk_ids.length)
+          ? ` (#${w.chunk_ids.slice(0, 6).join(", #")}${w.chunk_ids.length > 6 ? "…" : ""})`
+          : "";
+        plpeWorkers.appendChild(el("div", { class: `plpe-worker-card${mode === "parallel" ? " plpe-worker-parallel" : ""}` }, [
+          el("div", { class: "plpe-worker-top" }, [
+            el("span", { class: "plpe-worker-name", text: w.worker_id || "Worker" }),
+            w.pid ? chip(`PID ${w.pid}`) : chip(w.estimated ? "re-run for PID" : mode),
+          ]),
+          el("div", { class: "plpe-worker-stats" }, [
+            el("div", { class: "plpe-stat-row" }, [
+              el("span", { class: "section-caption", text: "Events parsed" }),
+              el("strong", { class: "mono", text: `${fmtInt(w.events || 0)} (${sharePct}%)` }),
+            ]),
+            el("div", { class: "plpe-bar-track" }, [
+              el("div", { class: "plpe-bar-fill", style: { width: `${Math.max(4, sharePct)}%` } }),
+            ]),
+            el("div", { class: "plpe-stat-row" }, [
+              el("span", { class: "section-caption", text: "Chunks" }),
+              el("span", { class: "mono", text: `${fmtInt(w.chunks || 0)}${chunkPreview}` }),
+            ]),
+            el("div", { class: "plpe-stat-row" }, [
+              el("span", { class: "section-caption", text: "Parse time" }),
+              el("span", {
+                class: "mono",
+                text: `${Number(w.parse_seconds || 0).toFixed(3)}s${w.records_per_second ? ` · ${fmtInt(Math.round(w.records_per_second))} rec/s` : ""}`,
+              }),
+            ]),
+          ]),
+        ]));
+      });
+
+      // Expandable per-chunk breakdown table
+      const chunksList = (ingOut?.chunks_detail?.length ? ingOut.chunks_detail : profPlpe?.chunks_detail) || [];
+      clear(plpeChunks);
+      if (chunksList.length) {
+        plpeChunks.appendChild(disclosure(`Chunk Distribution (${chunksList.length} chunks across ${workersList.length} workers)`, dataTable({
+          columns: [
+            { key: "chunk_id", label: "Chunk", render: (c) => el("span", { class: "mono", text: `#${c.chunk_id}` }) },
+            { key: "worker_id", label: "Worker", render: (c) => el("strong", { class: "mono", text: c.worker_id || "–" }) },
+            { key: "pid", label: "OS PID", align: "right", render: (c) => el("span", { class: "mono section-caption", text: c.pid ?? "–" }) },
+            { key: "source_file", label: "Source File", render: (c) => el("span", { class: "mono", text: c.source_file || "–" }) },
+            { key: "format", label: "Format", render: (c) => chip(c.format || "generic") },
+            { key: "events", label: "Events", align: "right", render: (c) => fmtInt(c.events || 0) },
+            { key: "parse_seconds", label: "Parse (s)", align: "right", render: (c) => Number(c.parse_seconds || 0).toFixed(3) },
+            {
+              key: "status",
+              label: "Status",
+              render: (c) => c.from_checkpoint ? statusBadge("info", "checkpoint") : statusBadge("good", "parsed"),
+            },
+          ],
+          rows: chunksList,
+        })));
+      }
+    } else {
+      plpeSec.classList.add("hidden");
+    }
+
     // Agent execution summary table
     const ends = events.filter((e) => e.event === "end" && e.agent !== "orchestrator");
     const stepsHost = root.querySelector("#ag-steps-table");

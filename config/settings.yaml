@@ -90,3 +90,19 @@ ingest:
   chunk_lines: 100000
   sniff_lines: 200
   max_line_chars: 20000
+
+parallel:
+  enabled: true
+  min_workers: 1
+  max_workers: 4                 # measured sweet spot on Windows spawn; override with --workers for larger hosts
+  workers: null                  # null = adaptive allocation from CPU, RAM, and dataset size
+  min_bytes_for_parallel: 20971520   # ~20 MB: below this, sequential beats Windows spawn overhead
+  min_lines_for_parallel: 80000
+  chunk_lines: 50000
+  max_chunk_bytes: 16777216
+  memory_budget_mb: 1024
+  max_in_flight_multiplier: 2
+  chunk_timeout_s: 120
+  max_retries: 2
+  checkpoint_dir: null
+  keep_checkpoints_on_fail: true

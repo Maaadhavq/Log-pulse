@@ -13,7 +13,7 @@ import pandas as pd
 
 from .. import llm
 from ..analysis import detectors, features, findings, fusion, sequences
-from ..ingest import reader
+from ..ingest import plpe
 
 
 def _step(ctx, tool: str, fn: Callable[[], Any], brief: Callable[[Any], dict]) -> Any:
@@ -25,13 +25,41 @@ def _step(ctx, tool: str, fn: Callable[[], Any], brief: Callable[[Any], dict]) -
 
 
 def run(state: dict, ctx) -> dict:
-    profile = _step(ctx, "ingest", lambda: reader.ingest(Path(state["input_path"]), ctx),
-                    lambda p: {"files": p["n_files"], "formats": p["formats"], "events": p["n_events"],
-                               "parse_rate": p["parse_rate"], "templates": p["n_templates"]})
+    def _brief_ingest(p: dict) -> dict:
+        plpe_info = p.get("plpe") or {}
+        pm = plpe_info.get("metrics") or {}
+        plan = plpe_info.get("plan") or {}
+        return {
+            "files": p["n_files"],
+            "formats": p["formats"],
+            "events": p["n_events"],
+            "parse_rate": p["parse_rate"],
+            "templates": p["n_templates"],
+            "plpe_mode": pm.get("mode", "sequential"),
+            "plan_reason": plan.get("reason"),
+            "workers": pm.get("workers", 1),
+            "chunks": pm.get("total_chunks", 1),
+            "records_per_s": pm.get("records_per_second"),
+            "analyze_s": pm.get("analyze_seconds", 0.0),
+            "distribute_s": pm.get("distribute_seconds", 0.0),
+            "parse_s": pm.get("parse_seconds"),
+            "drain_s": pm.get("drain_seconds"),
+            "aggregation_s": pm.get("aggregation_seconds"),
+            "validation_s": pm.get("validation_seconds"),
+            "total_s": pm.get("total_seconds"),
+            "peak_mb": pm.get("peak_memory_mb"),
+            "cpu_pct": pm.get("cpu_utilization_pct"),
+            "workers_detail": plpe_info.get("workers_detail") or [],
+            "chunks_detail": (plpe_info.get("chunks_detail") or [])[:50],
+        }
+
+    profile = _step(ctx, "ingest", lambda: plpe.ingest(Path(state["input_path"]), ctx), _brief_ingest)
     ctx.profile = profile
     out = detect(state, ctx)
     out["profile"] = {k: profile[k] for k in ("n_files", "formats", "n_lines", "n_events", "parse_rate",
                                              "ts_rate", "time_start", "time_end", "n_templates")}
+    if profile.get("plpe"):
+        out["plpe"] = profile["plpe"]["metrics"]
     out["services"] = list(profile["services"])[:10]
     return out
 

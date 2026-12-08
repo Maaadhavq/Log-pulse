@@ -396,3 +396,126 @@
 .scenario-row + .scenario-row {
   margin-top: 8px;
 }
+
+/* ---------------- PLPE Visual Pipeline & Worker Pool Cards ---------------- */
+.plpe-flow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  margin-bottom: 14px;
+}
+
+.plpe-stage {
+  flex: 1 1 155px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-width: 145px;
+}
+
+.plpe-stage-accent {
+  border-color: var(--purple);
+  box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.25);
+}
+
+.plpe-stage-muted {
+  opacity: 0.6;
+}
+
+.plpe-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.plpe-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--bg-elevated, rgba(255, 255, 255, 0.08));
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.plpe-stage-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.plpe-stage-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.plpe-arrow {
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 14px;
+  user-select: none;
+}
+
+.plpe-workers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 12px;
+}
+
+.plpe-worker-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.plpe-worker-parallel {
+  border-left: 3px solid var(--good, #22c55e);
+}
+
+.plpe-worker-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plpe-worker-name {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.plpe-worker-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plpe-stat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.plpe-bar-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.plpe-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--purple, #8b5cf6);
+}

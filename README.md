@@ -1,4 +1,4 @@
-# LogPulse: predictive incident intelligence
+# LogPulse: Predictive incident intelligence
 
 Bosch BGSW AI Innovation Hackathon (VIT Chennai, 7–8 Dec 2026). A multi-agent system that reads application and infrastructure logs, detects abnormal behaviour, correlates it across services, predicts failures and recommends actions, with evidence for every claim.
 

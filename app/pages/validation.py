@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
 from logpulse.settings import artifacts_dir
@@ -50,6 +51,63 @@ def confusion(tp: int, fp: int, fn: int, tn: int | None, unit: str) -> None:
 <div class="lp-muted" style="align-self:center">flagged</div>{cell('true positive', tp, 'good', f'{unit} caught')}{cell('false positive', fp, 'warning', 'false alarms')}
 <div class="lp-muted" style="align-self:center">not flagged</div>{cell('false negative', fn, 'critical', 'missed')}{cell('true negative', tn, None, 'correctly quiet')}
 </div>""")
+
+
+def ci_text(ci: dict | None) -> str:
+    if not ci:
+        return "fewer than 10 labelled failures, so no confidence interval (it would be too wide to mean anything)"
+    return ("95% bootstrap interval: " + " · ".join(f"{k} {v[0]:.2f}–{v[1]:.2f}" for k, v in ci.items()))
+
+
+def benchmark_chart(bench: dict, key: str) -> None:
+    """F1, precision and recall of each detector alone vs the fused result (idea from Parit's repo)."""
+    t = theme.tokens()
+    names = list(bench)
+    fig = go.Figure()
+    for k, (m, lab) in enumerate((("f1", "F1"), ("precision", "precision"), ("recall", "recall"))):
+        fig.add_bar(y=names, x=[bench[n][m] for n in names], orientation="h", name=lab,
+                    marker=dict(color=t["series"][k]), hovertemplate="%{y}: " + lab + " %{x:.3f}<extra></extra>")
+    theme.plotly_layout(fig, height=110 + 46 * len(names), title="Each detector alone vs the fused result", unified=False)
+    fig.update_layout(barmode="group", bargap=0.25, legend=dict(y=-0.12, yanchor="top"))
+    fig.update_xaxes(range=[0, 1], dtick=0.2)
+    fig.update_yaxes(autorange="reversed", showgrid=False)
+    with ui.card(f"bench_{key}"):
+        st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+        fused = bench.get("fused (LogPulse)") or {}
+        alone = {n: v for n, v in bench.items() if n != "fused (LogPulse)"}
+        best = max(alone, key=lambda n: alone[n]["f1"]) if alone else None
+        same = best and abs(alone[best]["f1"] - fused.get("f1", 0)) < 1e-9
+        ui.note((f"{best} alone matches the fused result (F1 {fused.get('f1', 0):.3f}): on this data one detector "
+                 "does the work and the others neither add nor remove much. " if same else
+                 f"The fused result (F1 {fused.get('f1', 0):.3f}) beats the best single detector, {best} "
+                 f"(F1 {alone[best]['f1']:.3f}): requiring agreement removes false alarms. " if best and
+                 fused.get("f1", 0) > alone[best]["f1"] else
+                 f"{best} alone (F1 {alone[best]['f1']:.3f}) scores above the fused result here; we keep the "
+                 "fusion rule because it was fixed before looking at labels. " if best else "")
+                + "Detectors that score near 0 here may still catch other failure types (see S1–S5).")
+
+
+def slices_chart(sl: list[dict], unit: str, key: str) -> None:
+    if not sl:
+        return
+    t = theme.tokens()
+    xs = [f"{x['slice']}" for x in sl]
+    fig = go.Figure()
+    fig.add_bar(x=xs, y=[x["labelled"] for x in sl], name=f"labelled failing {unit}",
+                marker=dict(color=t["axis"]), hovertemplate="slice %{x}: %{y} labelled<extra></extra>")
+    fig.add_bar(x=xs, y=[x["flagged"] for x in sl], name=f"flagged by LogPulse",
+                marker=dict(color=t["series"][0]), hovertemplate="slice %{x}: %{y} flagged<extra></extra>")
+    theme.plotly_layout(fig, height=300, title=f"Flagged vs labelled {unit} in 8 time slices", unified=False)
+    fig.update_layout(barmode="group", legend=dict(y=-0.32, yanchor="top"))
+    fig.update_xaxes(title_text="time slice (1 = start of the logs)", type="category")
+    with ui.card(f"slices_{key}"):
+        st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+        quiet = [x["slice"] for x in sl if x["labelled"] and not x["flagged"]]
+        noisy = [x["slice"] for x in sl if x["flagged"] and not x["labelled"]]
+        ui.note(("Flags follow the labels in every slice that has failures. " if not quiet else
+                 f"Slices {', '.join(map(str, quiet))} have labelled failures but no flags (missed there). ")
+                + (f"Slices {', '.join(map(str, noisy))} have flags with no labelled failure (false alarms)." if noisy
+                   else "No slice has flags without labelled failures."))
 
 
 evals = data.latest_json(artifacts_dir() / "eval")
@@ -98,6 +156,8 @@ else:
         st.markdown(f"**Per session** ({html.escape(Path(str(s.get('label_file'))).name)}): "
                     f"{s.get('labelled_in_data')} labelled failures among {s.get('sessions'):,} sessions")
         confusion(m.get("tp", 0), m.get("fp", 0), m.get("fn", 0), tn, "sessions")
+        st.caption(ci_text(s.get("ci95")) + ". " + (s.get("detector_benchmark_note") or "").capitalize() + ".")
+        slices_chart(s.get("time_slices") or [], "sessions", f"s{pick}")
     for ln in e.get("line_labels") or []:
         wl = ln.get("window_level") or {}
         tn = (ln.get("windows_with_lines") or 0) - (ln.get("alert_windows") or 0) - (wl.get("fp") or 0)
@@ -105,6 +165,13 @@ else:
         st.markdown(f"**Per window** ({html.escape(str(ln.get('file')))}): {ln.get('alert_windows')} windows with "
                     f"alert lines among {ln.get('windows_with_lines'):,}; alert-line recall {ln.get('alert_line_recall')}")
         confusion(wl.get("tp", 0), wl.get("fp", 0), wl.get("fn", 0), tn, "windows")
+        st.caption(ci_text(ln.get("ci95")) + ".")
+        bcols = st.columns(2, gap="medium")
+        if ln.get("detector_benchmark"):
+            with bcols[0]:
+                benchmark_chart(ln["detector_benchmark"], f"l{pick}")
+        with bcols[1]:
+            slices_chart(ln.get("time_slices") or [], "windows", f"l{pick}")
         if ln.get("time_split") and not theme.projector():
             st.dataframe(pd.DataFrame(ln["time_split"]).T, width="stretch", row_height=ui.row_height())
     if not e.get("session_labels") and not e.get("line_labels"):

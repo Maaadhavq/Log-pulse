@@ -136,6 +136,50 @@ else:
             if b[1].button("Evidence", key=f"ev_{p['prediction_id']}", icon=":material/description:", type="tertiary"):
                 ui.open_evidence("prediction", p["prediction_id"])
 
+# ---------------------------------------------------------------- risk and severity by service (idea from Parit's repo)
+svcs_rs = sorted({p["service"] for p in preds} | {a["service"] for a in real})
+if svcs_rs:
+    st.subheader("Where the risk sits")
+    cols_rs = st.columns(2, gap="medium")
+    for col, kind in zip(cols_rs, ("pred", "anom")):
+        fig = go.Figure()
+        if kind == "pred":
+            levels = [("H", "critical", "High"), ("M", "warning", "Medium"), ("L", "good", "Low")]
+            for code, role, lab in levels:
+                ys = [sum(1 for p in preds if p["service"] == s and p["risk"] == code) for s in svcs_rs]
+                if any(ys):
+                    fig.add_bar(y=svcs_rs, x=ys, orientation="h", name=f"{theme.SYMBOL[role]} {lab}",
+                                marker=dict(color=theme.STATUS[role][0], line=dict(color=t["surface"], width=1)),
+                                hovertemplate="%{y}: %{x} " + lab + " prediction(s)<extra></extra>")
+            title = "Predictions by service and risk level"
+        else:
+            for sev in ("high", "medium", "low"):
+                role, lab = theme.SEVERITY[sev]
+                ys = [sum(1 for a in real if a["service"] == s and a.get("severity") == sev) for s in svcs_rs]
+                if any(ys):
+                    fig.add_bar(y=svcs_rs, x=ys, orientation="h", name=f"{theme.SYMBOL[role]} {lab}",
+                                marker=dict(color=theme.STATUS[role][0], line=dict(color=t["surface"], width=1)),
+                                hovertemplate="%{y}: %{x} " + lab + " anomal(ies)<extra></extra>")
+            title = "Anomalies by service and severity"
+        theme.plotly_layout(fig, height=150 + 34 * len(svcs_rs), title=title, unified=False)
+        fig.update_layout(barmode="stack", legend=dict(y=-0.25, yanchor="top"))
+        fig.update_yaxes(autorange="reversed", showgrid=False, type="category")
+        fig.update_xaxes(dtick=1 if max([1] + [len(preds), len(real)]) <= 12 else None, title_text="count")
+        with col, ui.card(f"rs_{kind}"):
+            st.plotly_chart(fig, width="stretch", theme=None, config={"displaylogo": False})
+            if kind == "pred":
+                hm = sorted({p["service"] for p in preds if p["risk"] in ("H", "M")})
+                ui.note((f"{', '.join(hm)} had a High or Medium rating at some point (one rating per service at the end "
+                         "of the logs, one after each incident)." if hm else
+                         "No service reached Medium or High risk at any rated moment.") + " "
+                        "Counts are ratings, not failures.")
+            else:
+                top_s = max(svcs_rs, key=lambda s: sum(1 for a in real if a["service"] == s))
+                n_top = sum(1 for a in real if a["service"] == top_s)
+                ui.note(f"{top_s} has {n_top} of the {len(real)} anomalies in this range"
+                        + (", so that is where to look first." if len(real) and n_top / max(1, len(real)) >= 0.5
+                           else "; anomalies are spread across services."))
+
 # ---------------------------------------------------------------- anomaly timeline strip (brush = time range)
 st.subheader("Timeline")
 st.caption("Log volume per window with anomalies. Drag across the chart to set the time range for every page.")

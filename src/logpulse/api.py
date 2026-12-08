@@ -27,7 +27,6 @@ from typing import Any
 
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -71,6 +70,15 @@ class ApprovalRequest(BaseModel):
 
 
 _PIPELINE_JOBS: dict[str, dict[str, Any]] = {}
+
+
+class NoCacheStatic(StaticFiles):
+    """Static files the browser must revalidate (ETag) on every load, so a redeploy never shows a stale UI."""
+
+    async def get_response(self, path: str, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-cache"
+        return resp
 
 
 def _list_datasets() -> list[dict[str, str]]:
@@ -164,13 +172,8 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
     app = FastAPI(title="LogPulse API", version="1.0", lifespan=lifespan,
                   description="Send logs over HTTP; four agents analyse them; read anomalies, incidents, "
                               "predictions and Advisor answers back.")
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=["X-Total-Count"],
-    )
+    # No CORS middleware: the UI is served from this same origin (/ui). Allowing every origin would let any web
+    # page the user visits post logs or run the pipeline on a local API that has no token set.
     app.state.spool = spool
 
     def require_token(x_api_key: str | None = Header(None)) -> None:
@@ -478,6 +481,6 @@ def create_app(live_root: str | Path | None = None, db: str | Path | None = None
 
     frontend_dir = ROOT / "frontend"
     if frontend_dir.exists():
-        app.mount("/ui", StaticFiles(directory=str(frontend_dir), html=True), name="frontend")
+        app.mount("/ui", NoCacheStatic(directory=str(frontend_dir), html=True), name="frontend")
 
     return app

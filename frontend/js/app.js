@@ -1,5 +1,5 @@
 /**
- * LogPulse — Neon Intelligence Application Shell Controller.
+ * LogPulse application shell controller.
  * Manages global state, topbar filters, pipeline runner banner, demo walkthrough,
  * keyboard shortcuts (g o..g l), Ctrl+K Command Palette, and shared Evidence Drawer.
  */
@@ -348,7 +348,7 @@ function renderScopeSummary() {
   const run = state.meta?.run;
   const [t0, t1] = getRange();
   if (!run?.run_id || !t0 || !t1) {
-    elSum.textContent = "No analysed run yet — pick a dataset and click Run Pipeline";
+    elSum.textContent = "No analysed run yet. Pick a dataset and press Run pipeline.";
     return;
   }
   const svcText = state.selectedServices.length ? `${state.selectedServices.length} service(s)` : "all services";

@@ -1,5 +1,5 @@
 /**
- * Apache ECharts wrappers for LogPulse — Neon Intelligence.
+ * Apache ECharts wrappers for LogPulse.
  * Responsive via ResizeObserver, theme-aware, clean disposal on route switch.
  */
 import { colorOf, fmtMetric, fmtTs, isLightTheme, METRIC_LABEL, seriesPalette } from "./components.js";
@@ -24,21 +24,23 @@ function getColors() {
   const light = isLightTheme();
   return {
     light,
-    text: light ? "#121321" : "#EDEDF5",
-    muted: light ? "#565872" : "#9292A8",
-    grid: light ? "rgba(18,19,33,0.08)" : "rgba(255,255,255,0.07)",
-    axis: light ? "#B5BACF" : "#43435E",
-    surface: light ? "#FFFFFF" : "#151522",
-    tooltipBg: light ? "rgba(255,255,255,0.96)" : "rgba(21,21,34,0.96)",
-    purple: light ? "#7C3AED" : "#A78BFA",
-    cyan: light ? "#0891B2" : "#22D3EE",
-    lime: light ? "#4D7C0F" : "#A3E635",
-    coral: light ? "#E11D48" : "#FB7185",
-    amber: light ? "#D97706" : "#FBBF24",
-    orange: light ? "#EA580C" : "#FB923C",
+    // same palette as css/theme.css and the Streamlit dashboard (app/ui/theme.py)
+    text: light ? "#191919" : "#ededed",
+    muted: light ? "#5f5f5f" : "#a0a0a0",
+    grid: light ? "rgba(11,11,11,0.07)" : "rgba(255,255,255,0.06)",
+    axis: light ? "#c2c2c2" : "#3d3d3d",
+    surface: light ? "#ffffff" : "#141414",
+    tooltipBg: light ? "rgba(255,255,255,0.98)" : "rgba(20,20,20,0.98)",
+    purple: light ? "#257de0" : "#338ced",
+    cyan: light ? "#00b894" : "#00a888",
+    lime: "#0aac23",
+    coral: "#dc3c3d",
+    amber: "#fbb315",
+    orange: "#f18a59",
+    // sequential blue, low -> high anomaly score (on dark, more anomalous = lighter)
     ramp: light
-      ? ["#DBEAFE", "#93C5FD", "#60A5FA", "#3B82F6", "#2563EB", "#1D4ED8"]
-      : ["#1E1B4B", "#312E81", "#4C1D95", "#7C3AED", "#A78BFA", "#22D3EE"],
+      ? ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac"]
+      : ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7", "#cce3fd"],
     series: seriesPalette(),
   };
 }
@@ -104,13 +106,8 @@ export function renderOverviewTimeline(container, { totals, anomalies, onBrush, 
       data: totals.map((r) => [fmtTs(r.window_start), Number(r.n_logs || 0)]),
       showSymbol: false,
       smooth: 0.15,
-      lineStyle: { color: c.cyan, width: 2 },
-      areaStyle: {
-        color: new window.echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: c.light ? "rgba(8,145,178,0.18)" : "rgba(34,211,238,0.22)" },
-          { offset: 1, color: "rgba(34,211,238,0.0)" },
-        ]),
-      },
+      lineStyle: { color: c.muted, width: 1.5 },
+      areaStyle: { color: c.light ? "rgba(11,11,11,0.04)" : "rgba(255,255,255,0.04)" },
     },
   ];
 
@@ -153,7 +150,7 @@ export function renderOverviewTimeline(container, { totals, anomalies, onBrush, 
     },
     brush: {
       xAxisIndex: 0,
-      brushStyle: { borderWidth: 1, color: "rgba(167,139,250,0.18)", borderColor: c.purple },
+      brushStyle: { borderWidth: 1, color: c.light ? "rgba(37,125,224,0.10)" : "rgba(51,140,237,0.14)", borderColor: c.purple },
     },
     xAxis: {
       type: "time",
@@ -195,12 +192,12 @@ export function renderLevelVolume(container, { buckets, levels, hideInfo }) {
   const c = getColors();
 
   const lvlColors = {
-    INFO: c.cyan,
+    INFO: c.light ? "#c2c2c2" : "#4a4a4a",
     WARN: c.amber,
     WARNING: c.amber,
-    ERROR: c.coral,
-    FATAL: "#E11D48",
-    OTHER: "#6B6B82",
+    ERROR: c.orange,
+    FATAL: c.coral,
+    OTHER: c.light ? "#e0e0e0" : "#2e2e2e",
   };
 
   const order = ["INFO", "WARN", "ERROR", "FATAL", "OTHER"].filter((l) => {
@@ -278,7 +275,7 @@ export function renderSwimLanes(container, { labels, services, cells, maxScore, 
       data: services,
       inverse: true,
       axisLine: { lineStyle: { color: c.axis } },
-      splitArea: { show: true, areaStyle: { color: ["rgba(255,255,255,0.015)", "transparent"] } },
+      splitArea: { show: false },
     },
     visualMap: {
       min: 0,
@@ -338,7 +335,7 @@ export function renderNormalBandChart(container, { service, metric, metricLabel,
       lineStyle: { opacity: 0 },
       symbol: "none",
       stack: "normal-band",
-      areaStyle: { color: c.light ? "rgba(18,19,33,0.08)" : "rgba(167,139,250,0.12)" },
+      areaStyle: { color: c.light ? "rgba(11,11,11,0.06)" : "rgba(255,255,255,0.07)" },
       silent: true,
     });
     series.push({
@@ -471,7 +468,7 @@ export function renderForecastChart(container, { service, trend, actualPoints, o
         lineStyle: { opacity: 0 },
         symbol: "none",
         stack: "fc-band",
-        areaStyle: { color: c.light ? "rgba(124,58,237,0.14)" : "rgba(167,139,250,0.18)" },
+        areaStyle: { color: c.light ? "rgba(37,125,224,0.12)" : "rgba(51,140,237,0.14)" },
         silent: true,
       },
       {

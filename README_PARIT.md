@@ -1,4 +1,4 @@
-# LogPulse — Neon Intelligence Frontend (Parit's Changes)
+# LogPulse HTML/CSS/JS frontend (Parit's changes)
 
 **Author:** Parit Gupta (`Parit-gupta`)  
 **Branch:** `parit`
@@ -7,7 +7,7 @@
 
 ## Overview
 
-Migrated and redesigned the LogPulse dashboard into a pure **HTML5, CSS3, and Vanilla JavaScript (ES6+)** frontend (**Neon Intelligence** theme) served directly from the existing FastAPI backend—eliminating the need for Docker or Streamlit to run locally while keeping the original Streamlit app (`app/`) completely untouched as a fallback.
+Migrated and redesigned the LogPulse dashboard into a pure **HTML5, CSS3, and Vanilla JavaScript (ES6+)** frontend served directly from the existing FastAPI backend—eliminating the need for Docker or Streamlit to run locally while keeping the original Streamlit app (`app/`) completely untouched as a fallback.
 
 ---
 
@@ -19,11 +19,11 @@ No frontend frameworks (no React, Next.js, Vue, Tailwind, TypeScript, or build s
 
 - **Entry Point & Assets**
   - `frontend/index.html` — Persistent application shell (collapsible sidebar, sticky top toolbar, global pipeline/demo banners, page canvas, global right-side Evidence Drawer, `Ctrl+K` Command Palette, toast notification stack).
-  - `frontend/assets/logo.svg` — Custom Neon Intelligence SVG brand mark.
+  - `frontend/assets/logo.svg` — SVG brand mark.
 - **Design System (`frontend/css/`)**
-  - `theme.css` — Dark-default Neon Intelligence CSS variables (`#0B0B12`, `#11111B`, `#151522`, `#201F30`, `#A78BFA`, `#22D3EE`, `#A3E635`, `#FB7185`, `#FBBF24`), Light theme override, and `18px` Projector mode.
-  - `global.css` — Typography (`Inter` + `JetBrains Mono`), tabular numerals, custom scrollbars, focus rings, and `prefers-reduced-motion` support.
-  - `layout.css` — Responsive sidebar + mobile drawer, sticky glassmorphic topbar, grid utilities, and slide-over drawer layout.
+  - `theme.css` — Dark-default design tokens: neutral greys, one blue accent and the four status colours shared with the Streamlit dashboard (`app/ui/theme.py`), a light theme, and `18px` Projector mode.
+  - `global.css` — Typography (system UI font + system monospace for numbers and IDs), tabular numerals, custom scrollbars, focus rings, and `prefers-reduced-motion` support.
+  - `layout.css` — Responsive sidebar + mobile drawer, sticky topbar, grid utilities, and slide-over drawer layout.
   - `components.css` — Metric tiles, sparklines, status/risk/severity/source badges, meters, sortable tables, XSS-safe log viewer, template highlighter, command palette modal, toasts, and pipeline stage bar.
   - `pages.css` — Page-specific styles for Overview, Explore, Incidents RCA strip/graph/timeline, Ask LogPulse chat, and Validation confusion matrix.
 - **Core JavaScript Modules (`frontend/js/`)**
@@ -79,7 +79,7 @@ Added automated tests covering:
 # 2. (Optional) Analyse a dataset from CLI, or run it directly from the UI topbar
 python -m logpulse run data/sample/OpenStack_2k.log
 
-# 3. Start FastAPI + Neon Intelligence UI
+# 3. Start FastAPI + the UI
 python -m logpulse serve --host 127.0.0.1 --port 8000
 ```
 
@@ -90,3 +90,14 @@ Open **http://127.0.0.1:8000/ui/** in your browser.
 ```powershell
 pytest tests/test_live.py tests/test_frontend_api.py
 ```
+
+---
+
+## Restyle on merge (8 Dec, Madhav's PC)
+
+Merged into `main` with no conflicts. Structure, pages and JavaScript are unchanged; only the visual layer changed:
+same palette as the Streamlit dashboard (neutral greys, one blue accent, validated status colours, readable status text
+in both themes), system fonts (no Google Fonts download, works offline), no gradients, glows, glass blur, coloured tile
+strips or uppercase labels, keyboard hints only on hover, plainer copy. Backend: the allow-all CORS middleware was
+removed (the UI is same-origin under `/ui`) and `/ui` files are sent with `Cache-Control: no-cache` so a redeploy never
+shows a stale UI.

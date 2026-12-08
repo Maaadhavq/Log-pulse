@@ -79,6 +79,8 @@ One line per non-obvious choice: date · decision · why · alternative rejected
 
 ## Lane 2: dashboard + Docker (Kiyo)
 
+- 2026-12-08 · Parit's HTML/CSS/JS frontend (`frontend/`, served at `/ui` by the API) merged next to the Streamlit dashboard and restyled to the dashboard's palette: neutral greys, one accent, status colours only for state, system fonts, no gradients/glows/blur · one visual language, readable in both themes, works offline · keeping the neon theme. Allow-all CORS removed (UI is same-origin; with no token any web page could have posted logs to a local API)
+
 ## Lane 3: data + robustness
 
 ## Lane 4: product + pitch

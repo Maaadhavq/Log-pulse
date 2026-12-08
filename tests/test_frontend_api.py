@@ -1,4 +1,4 @@
-"""Verify the Neon Intelligence HTML/CSS/JS frontend assets and FastAPI endpoints."""
+"""Verify the HTML/CSS/JS frontend assets and FastAPI endpoints."""
 import re
 from pathlib import Path
 

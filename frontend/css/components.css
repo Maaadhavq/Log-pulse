@@ -15,24 +15,22 @@
   transform: translateY(-1px);
 }
 
-.card-accent-purple {
-  border-top: 2px solid var(--purple);
-}
-
+/* decorative accents are plain cards; only status accents (coral / amber / lime) keep a coloured edge */
+.card-accent-purple,
 .card-accent-cyan {
-  border-top: 2px solid var(--cyan);
+  border-top: 1px solid var(--border);
 }
 
 .card-accent-coral {
-  border-left: 3px solid var(--coral);
+  border-left: 2px solid var(--coral);
 }
 
 .card-accent-amber {
-  border-left: 3px solid var(--amber);
+  border-left: 2px solid var(--amber);
 }
 
 .card-accent-lime {
-  border-left: 3px solid var(--lime);
+  border-left: 2px solid var(--lime);
 }
 
 .card-title {
@@ -68,37 +66,22 @@
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, var(--purple), var(--cyan));
-  opacity: 0.45;
+  background: transparent;
 }
 
-.stat-tile[data-tone="critical"]::after {
-  background: var(--coral);
-  opacity: 0.85;
-}
-
-.stat-tile[data-tone="warning"]::after {
-  background: var(--amber);
-  opacity: 0.85;
-}
-
-.stat-tile[data-tone="good"]::after {
-  background: var(--lime);
-  opacity: 0.85;
-}
+/* tone shows in the value's badge and delta, not as a coloured strip */
 
 .stat-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 500;
   color: var(--text-muted);
 }
 
 .stat-value {
-  font-size: clamp(1.35rem, 2vw, 1.9rem);
-  font-weight: 700;
-  letter-spacing: -0.025em;
+  font-family: var(--font-mono);
+  font-size: clamp(1.3rem, 1.9vw, 1.75rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--text-main);
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
@@ -115,11 +98,11 @@
 }
 
 .stat-delta.good {
-  color: var(--lime);
+  color: var(--lime-ink);
 }
 
 .stat-delta.bad {
-  color: var(--coral);
+  color: var(--coral-ink);
 }
 
 .stat-sub {
@@ -159,8 +142,8 @@
 }
 
 .btn:hover:not(:disabled) {
-  border-color: var(--purple-border);
-  background: rgba(167, 139, 250, 0.12);
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
 }
 
 .btn:active:not(:disabled) {
@@ -173,30 +156,24 @@
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--purple), #7C3AED);
-  border-color: rgba(167, 139, 250, 0.65);
-  color: #0B0B12;
-  font-weight: 650;
-}
-
-[data-theme="light"] .btn-primary {
-  color: #FFFFFF;
+  background: var(--text-main);
+  border-color: var(--text-main);
+  color: var(--bg-main);
+  font-weight: 600;
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, #B79EFF, var(--purple));
-  box-shadow: var(--glow-purple);
+  opacity: 0.88;
 }
 
 .btn-cyan {
-  background: var(--cyan-dim);
-  border-color: var(--cyan-border);
-  color: var(--cyan);
+  background: transparent;
+  border-color: var(--border-strong);
+  color: var(--text-main);
 }
 
 .btn-cyan:hover:not(:disabled) {
-  background: rgba(34, 211, 238, 0.24);
-  box-shadow: var(--glow-cyan);
+  background: var(--bg-hover);
 }
 
 .btn-ghost {
@@ -224,22 +201,22 @@
 
 .btn-approve {
   background: var(--lime-dim);
-  border-color: rgba(163, 230, 53, 0.45);
-  color: var(--lime);
+  border-color: color-mix(in srgb, var(--lime) 45%, transparent);
+  color: var(--lime-ink);
 }
 
 .btn-approve:hover:not(:disabled) {
-  background: rgba(163, 230, 53, 0.25);
+  background: color-mix(in srgb, var(--lime) 22%, transparent);
 }
 
 .btn-dismiss {
   background: var(--coral-dim);
-  border-color: rgba(251, 113, 133, 0.45);
-  color: var(--coral);
+  border-color: color-mix(in srgb, var(--coral) 45%, transparent);
+  color: var(--coral-ink);
 }
 
 .btn-dismiss:hover:not(:disabled) {
-  background: rgba(251, 113, 133, 0.24);
+  background: color-mix(in srgb, var(--coral) 22%, transparent);
 }
 
 /* ---------------- Form Controls & Segmented Control ---------------- */
@@ -253,8 +230,6 @@
   font-size: 0.74rem;
   font-weight: 600;
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
 .input, .select, .textarea {
@@ -307,7 +282,7 @@
 
 .segmented button.active {
   background: var(--purple-dim);
-  color: var(--purple);
+  color: var(--text-main);
   font-weight: 650;
 }
 
@@ -425,26 +400,26 @@
 
 .badge-good {
   background: var(--lime-dim);
-  color: var(--lime);
-  border-color: rgba(163, 230, 53, 0.35);
+  color: var(--lime-ink);
+  border-color: color-mix(in srgb, var(--lime) 40%, transparent);
 }
 
 .badge-warning {
   background: var(--amber-dim);
-  color: var(--amber);
-  border-color: rgba(251, 191, 36, 0.38);
+  color: var(--amber-ink);
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
 }
 
 .badge-serious {
   background: var(--orange-dim);
-  color: var(--orange);
-  border-color: rgba(251, 146, 60, 0.4);
+  color: var(--orange-ink);
+  border-color: color-mix(in srgb, var(--orange) 40%, transparent);
 }
 
 .badge-critical {
   background: var(--coral-dim);
-  color: var(--coral);
-  border-color: rgba(251, 113, 133, 0.42);
+  color: var(--coral-ink);
+  border-color: color-mix(in srgb, var(--coral) 40%, transparent);
 }
 
 .badge-purple {
@@ -537,8 +512,6 @@
   color: var(--text-muted);
   font-size: 0.74rem;
   font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   text-align: left;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border-strong);
@@ -623,8 +596,8 @@
 }
 
 .tab-btn.active {
-  color: var(--purple);
-  border-bottom-color: var(--purple);
+  color: var(--text-main);
+  border-bottom-color: var(--text-main);
   font-weight: 650;
 }
 
@@ -675,9 +648,9 @@
   color: var(--text-muted);
 }
 
-.log-lvl.lvl-ERROR, .log-lvl.lvl-FATAL { color: var(--coral); }
-.log-lvl.lvl-WARN, .log-lvl.lvl-WARNING { color: var(--amber); }
-.log-lvl.lvl-INFO { color: var(--cyan); }
+.log-lvl.lvl-ERROR, .log-lvl.lvl-FATAL { color: var(--coral-ink); }
+.log-lvl.lvl-WARN, .log-lvl.lvl-WARNING { color: var(--amber-ink); }
+.log-lvl.lvl-INFO { color: var(--text-muted); }
 
 .log-text {
   color: var(--text-main);
@@ -688,11 +661,11 @@
 }
 
 .log-var {
-  background: rgba(34, 211, 238, 0.12);
-  border: 1px solid rgba(34, 211, 238, 0.22);
+  background: var(--purple-dim);
+  border: 1px solid transparent;
   border-radius: 3px;
   padding: 0 2px;
-  color: var(--cyan);
+  color: var(--purple);
 }
 
 .tpl-var {
@@ -773,7 +746,7 @@ details.disclosure > .disclosure-body {
 
 .error-state {
   background: var(--coral-dim);
-  border: 1px solid rgba(251, 113, 133, 0.42);
+  border: 1px solid color-mix(in srgb, var(--coral) 42%, transparent);
   border-left: 4px solid var(--coral);
   border-radius: var(--radius-md);
   padding: 14px 16px;
@@ -800,7 +773,6 @@ details.disclosure > .disclosure-body {
   position: fixed;
   inset: 0;
   background: rgba(5, 5, 10, 0.72);
-  backdrop-filter: blur(6px);
   z-index: 80;
   display: flex;
   align-items: flex-start;
@@ -821,7 +793,7 @@ details.disclosure > .disclosure-body {
   background: var(--bg-secondary);
   border: 1px solid var(--purple-border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-elevated), var(--glow-purple);
+  box-shadow: var(--shadow-elevated);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -941,15 +913,14 @@ details.disclosure > .disclosure-body {
 
 .pipeline-stage.status-running {
   border-color: var(--amber);
-  box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25);
 }
 
 .pipeline-stage.status-done {
-  border-color: rgba(163, 230, 53, 0.35);
+  border-color: var(--border-strong);
 }
 
 .pipeline-stage.status-failed {
-  border-color: rgba(251, 113, 133, 0.5);
+  border-color: var(--coral);
 }
 
 .pipeline-link {

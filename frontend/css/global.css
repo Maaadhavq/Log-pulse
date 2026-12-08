@@ -22,18 +22,9 @@ body {
   line-height: 1.5;
   color: var(--text-main);
   background-color: var(--bg-main);
-  background-image:
-    radial-gradient(ellipse 70% 45% at 15% -10%, rgba(167, 139, 250, 0.085), transparent 65%),
-    radial-gradient(ellipse 60% 40% at 90% -5%, rgba(34, 211, 238, 0.065), transparent 60%);
-  background-attachment: fixed;
   overflow-x: hidden;
 }
 
-[data-theme="light"] body {
-  background-image:
-    radial-gradient(ellipse 70% 45% at 15% -10%, rgba(124, 58, 237, 0.055), transparent 65%),
-    radial-gradient(ellipse 60% 40% at 90% -5%, rgba(8, 145, 178, 0.045), transparent 60%);
-}
 
 h1, h2, h3, h4, p {
   margin: 0;
@@ -60,7 +51,7 @@ h3 {
 }
 
 a {
-  color: var(--cyan);
+  color: var(--purple);
   text-decoration: none;
 }
 

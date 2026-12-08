@@ -1,5 +1,5 @@
 /**
- * Lightweight Hash Router for LogPulse — Neon Intelligence.
+ * Hash router for LogPulse.
  * Loads static HTML templates from ./pages/<route>.html, mounts the corresponding
  * ES6 page module, and cleanly runs unmount() + chart disposal on route change.
  */
@@ -52,7 +52,7 @@ export class Router {
       if (isMatch) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     });
-    document.title = `LogPulse — ${ROUTES[route]?.title || "Neon Intelligence"}`;
+    document.title = `${ROUTES[route]?.title ? ROUTES[route].title + " · " : ""}LogPulse`;
     document.body.classList.remove("mobile-nav-open");
   }
 

@@ -3,13 +3,14 @@
  * template highlighter, data tables, pipeline bar, and toast notifications.
  */
 
+// validated colour-blind-safe categorical palette (same as app/ui/theme.py)
 export const SERIES_DARK = [
-  "#22D3EE", "#A78BFA", "#A3E635", "#FBBF24", "#FB7185", "#FB923C", "#38BDF8", "#E879F9",
+  "#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263",
 ];
 export const SERIES_LIGHT = [
-  "#0891B2", "#7C3AED", "#4D7C0F", "#D97706", "#E11D48", "#EA580C", "#0284C7", "#C026D3",
+  "#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647",
 ];
-export const OTHER_COLOR = "#8A8A9E";
+export const OTHER_COLOR = "#8a8a8a";
 
 export const DETECTORS = {
   D1: "z-score",

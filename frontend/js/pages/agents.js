@@ -69,7 +69,7 @@ export async function mount(root, ctx) {
       if (!st) return;
       stageOutHost.appendChild(el("div", { class: "card", style: { background: "var(--bg-secondary)" } }, [
         el("div", { class: "card-header" }, [
-          el("strong", { text: `${st.label} — Stage Output` }),
+          el("strong", { text: `${st.label}: stage output` }),
           el("button", {
             type: "button",
             class: "btn btn-sm btn-ghost",

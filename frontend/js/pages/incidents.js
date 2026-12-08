@@ -34,12 +34,12 @@ function incidentSeverity(inc) {
 function buildEvidenceGraphSvg(inc, tl, orderedServices, onNodeClick) {
   const ns = "http://www.w3.org/2000/svg";
   const light = isLightTheme();
-  const textInk = light ? "#121321" : "#EDEDF5";
-  const mutedInk = light ? "#565872" : "#9292A8";
-  const cardBg = light ? "#FFFFFF" : "#151522";
-  const edgeInk = light ? "#94A3B8" : "#43435E";
-  const purple = light ? "#7C3AED" : "#A78BFA";
-  const sevColor = { high: light ? "#E11D48" : "#FB7185", medium: light ? "#EA580C" : "#FB923C", low: light ? "#D97706" : "#FBBF24" };
+  const textInk = light ? "#191919" : "#ededed";
+  const mutedInk = light ? "#5f5f5f" : "#a0a0a0";
+  const cardBg = light ? "#ffffff" : "#141414";
+  const edgeInk = light ? "#c2c2c2" : "#3d3d3d";
+  const purple = light ? "#257de0" : "#338ced";
+  const sevColor = { high: "#dc3c3d", medium: "#f18a59", low: "#fbb315" };
 
   const rootSvc = inc.root_cause_candidate;
   const svcs = Array.from(new Set([rootSvc, ...tl.map((e) => e.service)].filter(Boolean)));
@@ -207,7 +207,7 @@ function buildEvidenceGraphSvg(inc, tl, orderedServices, onNodeClick) {
         "font-size": 10,
         "font-weight": 700,
       }, g);
-      t2.textContent = "ROOT CAUSE";
+      t2.textContent = "root cause";
     }
   }
 
@@ -422,7 +422,7 @@ export async function mount(root, ctx) {
     const act = (afterPreds[0]?.actions || [])[0] || {};
     const fl = first.first_line || {};
     const nextText = act.action
-      ? `${act.action} (confidence ${act.confidence ?? "–"}, ${act.recovery_time ?? "–"}). Recommendation — human approval required.`
+      ? `${act.action} (confidence ${act.confidence ?? "–"}, ${act.recovery_time ?? "–"}). Recommendation; a human approves it.`
       : "Needs human review: no playbook action matched.";
 
     detailHost.appendChild(el("div", { class: "grid grid-3" }, [

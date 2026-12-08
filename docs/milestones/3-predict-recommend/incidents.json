@@ -1,0 +1,116 @@
+[
+  {
+    "incident_id": "I-001",
+    "start_ts": "2017-05-14 21:00:00",
+    "end_ts": "2017-05-14 21:10:00",
+    "services": "[\"nova-compute\"]",
+    "root_cause_candidate": "nova-compute",
+    "confidence": 0.8,
+    "title": "latency rise in nova-compute",
+    "needs_review": false,
+    "diagnosis": {
+      "primary_root_cause": "Abnormal VM Spawn / Build Latency Above Baseline",
+      "confidence_level": "high",
+      "confidence_score": 0.946
+    },
+    "next_steps": {
+      "target": "nova-compute",
+      "fix": [
+        {
+          "action": "Scale out the service and check its slowest dependency",
+          "confidence": 0.5,
+          "impact": "brings response time back to baseline",
+          "recovery_time": "5-15 min",
+          "basis": "standard runbook step for rising latency",
+          "risk_of_action": "low: scaling out is reversible; costs more while it runs",
+          "pattern": "latency_increase"
+        }
+      ],
+      "needs_review": false,
+      "prevent": [
+        {
+          "priority": "immediate",
+          "title": "Relieve Hypervisor / Image-Cache Bottlenecks Causing Slow VM Spawns",
+          "action": "Pre-warm Glance base images on compute hosts, inspect concurrent `nova-compute` build slots (`max_concurrent_builds`), and check host disk/CPU I/O wait during image creation and VM spawn. [RCA Finding: Rule `OPENSTACK_EXTREME_LATENCY` matched 3 event(s) on A-0001, 544fd51c-4edc-4780-baae-ba1d80a0acfc, ae651dff-c7ad-43d6-ac96-bbcd820ccca8. Observed in `openstack_abnormal.log:11980`: \"nova-compute.log.2017-05-14_21:27:09 2017-05-14 21:08:19.736 2931 INFO nova.compute.manager [req-d6143bd4-9784-4e95-a...\".]"
+        }
+      ],
+      "verify": "Confirm VM spawn/build duration returns below training baseline (~20s median, <30s p99.5)."
+    }
+  },
+  {
+    "incident_id": "I-002",
+    "start_ts": "2017-05-14 21:40:00",
+    "end_ts": "2017-05-14 21:50:00",
+    "services": "[\"nova-compute\"]",
+    "root_cause_candidate": "nova-compute",
+    "confidence": 0.9,
+    "title": "latency rise in nova-compute",
+    "needs_review": false,
+    "diagnosis": {
+      "primary_root_cause": "Abnormal VM Spawn / Build Latency Above Baseline",
+      "confidence_level": "high",
+      "confidence_score": 0.954
+    },
+    "next_steps": {
+      "target": "nova-compute",
+      "fix": [
+        {
+          "action": "Scale out the service and check its slowest dependency",
+          "confidence": 0.5,
+          "impact": "brings response time back to baseline",
+          "recovery_time": "5-15 min",
+          "basis": "standard runbook step for rising latency",
+          "risk_of_action": "low: scaling out is reversible; costs more while it runs",
+          "pattern": "latency_increase"
+        }
+      ],
+      "needs_review": false,
+      "prevent": [
+        {
+          "priority": "immediate",
+          "title": "Relieve Hypervisor / Image-Cache Bottlenecks Causing Slow VM Spawns",
+          "action": "Pre-warm Glance base images on compute hosts, inspect concurrent `nova-compute` build slots (`max_concurrent_builds`), and check host disk/CPU I/O wait during image creation and VM spawn. [RCA Finding: Rule `OPENSTACK_EXTREME_LATENCY` matched 4 event(s) on A-0004, a445709b-6ad0-40ec-8860-bec60b6ca0c2, d7d68893-c44f-4e7c-8d4b-0e7801d62776. Observed in `openstack_abnormal.log:16728`: \"nova-compute.log.2017-05-14_21:56:26 2017-05-14 21:43:33.762 2931 INFO nova.compute.manager [req-5b5b0c22-ccce-41fc-8...\".]"
+        }
+      ],
+      "verify": "Confirm VM spawn/build duration returns below training baseline (~20s median, <30s p99.5)."
+    }
+  },
+  {
+    "incident_id": "I-003",
+    "start_ts": "2017-05-16 16:30:00",
+    "end_ts": "2017-05-16 16:40:00",
+    "services": "[\"nova-compute\"]",
+    "root_cause_candidate": "nova-compute",
+    "confidence": 0.55,
+    "title": "error spike in nova-compute",
+    "needs_review": true,
+    "diagnosis": {
+      "primary_root_cause": "OpenStack ComputeManager / Hypervisor Error or Timeout",
+      "confidence_level": "high",
+      "confidence_score": 0.95
+    },
+    "next_steps": {
+      "target": "nova-compute",
+      "fix": [
+        {
+          "action": "Check the service's newest error lines and roll back its latest change",
+          "confidence": 0.5,
+          "impact": "reduces the error rate",
+          "recovery_time": "5-20 min",
+          "basis": "most error spikes follow a change; the evidence lines show which errors",
+          "risk_of_action": "medium: a rollback also removes the change's fixes",
+          "pattern": "error_spike"
+        }
+      ],
+      "needs_review": false,
+      "prevent": [
+        {
+          "priority": "immediate",
+          "title": "Resolve ComputeManager / Libvirt Driver Errors & Periodic Task Failures",
+          "action": "Inspect `nova-compute` / `libvirtd` / `oslo_service` tracebacks on the affected hypervisor, verify storage-attach and RabbitMQ RPC responsiveness, and restart unhealthy compute worker threads if stuck. [RCA Finding: Rule `OPENSTACK_COMPUTE_ERROR_TIMEOUT` matched 10 event(s) on A-0008. Observed in `openstack_normal2.log:10142`: \"nova-compute.log.1.2017-05-17_12:02:35 2017-05-16 16:30:35.360 2931 ERROR oslo_service.periodic_task [req-addc1839-2e...\".]"
+        }
+      ],
+      "verify": "Confirm zero `ERROR` tracebacks or hypervisor timeout events in `nova-compute` logs."
+    }
+  }
+]

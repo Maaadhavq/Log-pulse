@@ -1,0 +1,325 @@
+{
+  "run_id": "20261208T100847Z-7c6c",
+  "generated_at": "2026-12-08T10:09:02",
+  "summary": "Parsed 207,820 lines from 4 file(s) (format: openstack; parse rate 100.0%), from 2017-05-14 19:39:01.445000 to 2017-05-17 12:02:35.320000, across 3 service(s): nova-compute, nova-api, nova-scheduler. Levels: INFO 204,506, WARN 3,118, ERROR 194, FATAL 2. Key events: 196 errors, 3,118 warnings, 6,253 slow requests. 8 anomalies confirmed (0 need human review). Most affected: nova-compute (8). Earliest signal: A-0001 in nova-compute at 2017-05-14 21:00:00: p95_latency_ms 2.976e+04 vs baseline 2.106e+04 (z 8.3).",
+  "summary_source": "rules",
+  "verifier_verdict": "rules",
+  "n_files": 4,
+  "formats": {
+    "skipped": 1,
+    "openstack": 3
+  },
+  "lines": 207820,
+  "events": 207820,
+  "parse_rate": 1.0,
+  "time_start": "2017-05-14 19:39:01.445000",
+  "time_end": "2017-05-17 12:02:35.320000",
+  "n_services": 3,
+  "services": {
+    "nova-compute": 104086,
+    "nova-api": 102868,
+    "nova-scheduler": 866
+  },
+  "levels": {
+    "INFO": 204506,
+    "WARN": 3118,
+    "ERROR": 194,
+    "FATAL": 2
+  },
+  "key_events": {
+    "errors": 196,
+    "errors_from_words": 0,
+    "warnings": 3118,
+    "restarts": 0,
+    "timeouts": 0,
+    "conn_refused": 0,
+    "oom": 0,
+    "disk": 0,
+    "slow_requests": 6253
+  },
+  "window_s": 600.0,
+  "baseline_start": "2017-05-16 13:30:00",
+  "baseline_end": "2017-05-17 12:10:00",
+  "n_anomalies": 8,
+  "n_needs_review": 0,
+  "n_normal_spikes": 0,
+  "top_anomalies": [
+    {
+      "anomaly_id": "A-0005",
+      "service": "nova-compute",
+      "severity": "high",
+      "window_start": "2017-05-14 21:42:42.319000",
+      "detectors": [
+        "D1"
+      ],
+      "strongest_signal": {
+        "metric": "max_latency_ms",
+        "observed": 51590.0,
+        "baseline": 20540.0,
+        "z": 30.23
+      },
+      "needs_review": false
+    },
+    {
+      "anomaly_id": "A-0002",
+      "service": "nova-compute",
+      "severity": "high",
+      "window_start": "2017-05-14 21:07:37.102000",
+      "detectors": [
+        "D1"
+      ],
+      "strongest_signal": {
+        "metric": "max_latency_ms",
+        "observed": 42810.0,
+        "baseline": 20540.0,
+        "z": 21.68
+      },
+      "needs_review": false
+    },
+    {
+      "anomaly_id": "A-0008",
+      "service": "nova-compute",
+      "severity": "medium",
+      "window_start": "2017-05-16 16:30:00",
+      "detectors": [
+        "D1",
+        "D4"
+      ],
+      "strongest_signal": {
+        "metric": "error_rate",
+        "observed": 0.0375,
+        "baseline": 0.0,
+        "z": 3.75
+      },
+      "needs_review": false
+    },
+    {
+      "anomaly_id": "A-0007",
+      "service": "nova-compute",
+      "severity": "high",
+      "window_start": "2017-05-14 21:46:48.622000",
+      "detectors": [
+        "D1"
+      ],
+      "strongest_signal": {
+        "metric": "max_latency_ms",
+        "observed": 32120.0,
+        "baseline": 20540.0,
+        "z": 11.28
+      },
+      "needs_review": false
+    },
+    {
+      "anomaly_id": "A-0004",
+      "service": "nova-compute",
+      "severity": "high",
+      "window_start": "2017-05-14 21:40:00",
+      "detectors": [
+        "D1"
+      ],
+      "strongest_signal": {
+        "metric": "p95_latency_ms",
+        "observed": 31652.5,
+        "baseline": 21055.5,
+        "z": 10.07
+      },
+      "needs_review": false
+    }
+  ],
+  "affected_services": {
+    "nova-compute": 8
+  },
+  "early_signals": [
+    {
+      "anomaly_id": "A-0001",
+      "service": "nova-compute",
+      "window_start": "2017-05-14 21:00:00",
+      "strongest_signal": {
+        "metric": "p95_latency_ms",
+        "observed": 29761.0,
+        "baseline": 21055.5,
+        "z": 8.27
+      }
+    },
+    {
+      "anomaly_id": "A-0002",
+      "service": "nova-compute",
+      "window_start": "2017-05-14 21:07:37.102000",
+      "strongest_signal": {
+        "metric": "max_latency_ms",
+        "observed": 42810.0,
+        "baseline": 20540.0,
+        "z": 21.68
+      }
+    },
+    {
+      "anomaly_id": "A-0003",
+      "service": "nova-compute",
+      "window_start": "2017-05-14 21:08:40.907000",
+      "strongest_signal": {
+        "metric": "max_latency_ms",
+        "observed": 30320.0,
+        "baseline": 20540.0,
+        "z": 9.52
+      }
+    }
+  ],
+  "profile": {
+    "input": "data\\raw\\OpenStack",
+    "files": [
+      {
+        "file": "anomaly_labels.txt",
+        "format": "skipped",
+        "lines": 0,
+        "events": 0,
+        "continuation": 0,
+        "skipped": 0,
+        "blank": 0,
+        "truncated": 0,
+        "ts_found": 0,
+        "note": "label file: evaluation only, never analysed"
+      },
+      {
+        "file": "openstack_abnormal.log",
+        "format": "openstack",
+        "lines": 18434,
+        "events": 18434,
+        "continuation": 0,
+        "skipped": 0,
+        "blank": 0,
+        "truncated": 0,
+        "ts_found": 18434,
+        "note": null
+      },
+      {
+        "file": "openstack_normal1.log",
+        "format": "openstack",
+        "lines": 52312,
+        "events": 52312,
+        "continuation": 0,
+        "skipped": 0,
+        "blank": 0,
+        "truncated": 0,
+        "ts_found": 52312,
+        "note": null
+      },
+      {
+        "file": "openstack_normal2.log",
+        "format": "openstack",
+        "lines": 137074,
+        "events": 137074,
+        "continuation": 0,
+        "skipped": 0,
+        "blank": 0,
+        "truncated": 0,
+        "ts_found": 137074,
+        "note": null
+      }
+    ],
+    "formats": {
+      "skipped": 1,
+      "openstack": 3
+    },
+    "n_files": 4,
+    "n_lines": 207820,
+    "n_events": 207820,
+    "n_continuation": 0,
+    "n_skipped": 1,
+    "parse_rate": 1.0,
+    "ts_rate": 1.0,
+    "time_start": "2017-05-14 19:39:01.445000",
+    "time_end": "2017-05-17 12:02:35.320000",
+    "span_seconds": 231813.875,
+    "services": {
+      "nova-compute": 104086,
+      "nova-api": 102868,
+      "nova-scheduler": 866
+    },
+    "levels": {
+      "INFO": 204506,
+      "WARN": 3118,
+      "ERROR": 194,
+      "FATAL": 2
+    },
+    "n_templates": 59,
+    "n_levels_guessed": 0,
+    "top_templates": [
+      {
+        "template_id": "T1",
+        "template": "<IP> \"GET <*> HTTP/<NUM>\" status: <NUM> len: <NUM> time: <NUM>",
+        "n": 70072,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T14",
+        "template": "<IP>,<IP> \"GET <PATH> HTTP/<NUM>\" status: <NUM> len: <NUM> time: <NUM>",
+        "n": 20403,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T6",
+        "template": "image <UUID> at (<PATH>): checking",
+        "n": 12043,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T7",
+        "template": "image <UUID> at (<PATH>): in use: on this node <NUM> local, <NUM> on other nodes sharing this instance storage",
+        "n": 12043,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T8",
+        "template": "Active base files: <PATH>",
+        "n": 12035,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T3",
+        "template": "[instance: <UUID>] VM <*> (Lifecycle Event)",
+        "n": 10331,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T10",
+        "template": "<IP> \"POST <PATH> HTTP/<NUM>\" status: <NUM> len: <NUM> time: <NUM>",
+        "n": 6194,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T11",
+        "template": "[instance: <UUID>] Instance <*> successfully.",
+        "n": 4130,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T28",
+        "template": "[instance: <UUID>] <*> limit not specified, defaulting to unlimited",
+        "n": 4130,
+        "max_level": "INFO"
+      },
+      {
+        "template_id": "T12",
+        "template": "[instance: <UUID>] Took <NUM> seconds to <*> the instance on the hypervisor.",
+        "n": 4130,
+        "max_level": "INFO"
+      }
+    ],
+    "key_events": {
+      "errors": 196,
+      "errors_from_words": 0,
+      "warnings": 3118,
+      "restarts": 0,
+      "timeouts": 0,
+      "conn_refused": 0,
+      "oom": 0,
+      "disk": 0,
+      "slow_requests": 6253
+    },
+    "has_latency": true,
+    "has_resources": true,
+    "n_sessions": 2069,
+    "session_key": "instance",
+    "notes": []
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "run_id": "20261208T100847Z-7c6c",
+  "input": "data\\raw\\OpenStack",
+  "session_labels": [
+    {
+      "label_file": "data\\raw\\OpenStack\\anomaly_labels.txt",
+      "labelled": 4,
+      "labelled_in_data": 4,
+      "sessions": 2069,
+      "session_level": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.8,
+        "recall": 1.0,
+        "f1": 0.889
+      },
+      "normal_sessions_flagged": "1 of 2065",
+      "missed": [],
+      "false_positives": [
+        "d7d68893-c44f-4e7c-8d4b-0e7801d62776"
+      ],
+      "ci95": null,
+      "time_slices": [
+        {
+          "slice": 1,
+          "start": "2017-05-14 19:39:02.007000",
+          "items": 198,
+          "flagged": 5,
+          "labelled": 4,
+          "flagged_rate": 0.0253
+        },
+        {
+          "slice": 2,
+          "start": "2017-05-15 02:59:44.831000",
+          "items": 0,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        },
+        {
+          "slice": 3,
+          "start": "2017-05-15 10:20:27.655000",
+          "items": 0,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        },
+        {
+          "slice": 4,
+          "start": "2017-05-15 17:41:10.479000",
+          "items": 90,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        },
+        {
+          "slice": 5,
+          "start": "2017-05-16 01:01:53.303000",
+          "items": 467,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        },
+        {
+          "slice": 6,
+          "start": "2017-05-16 08:22:36.127000",
+          "items": 41,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        },
+        {
+          "slice": 7,
+          "start": "2017-05-16 15:43:18.951000",
+          "items": 636,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        },
+        {
+          "slice": 8,
+          "start": "2017-05-16 23:04:01.775000",
+          "items": 637,
+          "flagged": 0,
+          "labelled": 0,
+          "flagged_rate": 0.0
+        }
+      ],
+      "detector_benchmark_note": "per-detector scores are stored per window, not per session, so a detector-alone score is not available for session labels",
+      "lead_time_minutes": -1.1,
+      "lead_time_note": "first labelled VM's first event minus the moment the first anomaly was known; positive = warned before it started, negative = detected after it started"
+    }
+  ],
+  "line_labels": [],
+  "status": "ok"
+}

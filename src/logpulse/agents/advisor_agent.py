@@ -486,6 +486,15 @@ def _explain_id(q, svc, question):
                                         f"{obj.get('root_cause_candidate')} (confidence {_num(obj.get('confidence'), '.2f')}).")
         tl = obj.get("timeline") or []
         cites = [ident] + [e["anomaly_id"] for e in tl[:3] if e.get("anomaly_id")]
+        ns = (obj.get("context") or {}).get("next_steps") or {}
+        fix = (ns.get("fix") or [{}])[0]
+        if fix.get("action"):
+            text += (f" Suggested fix for {ns.get('target')}: {fix['action']} (confidence "
+                     f"{_num(fix.get('confidence'), '.2f')}, recovery {fix.get('recovery_time')}).")
+        for p in (ns.get("prevent") or [])[:1]:
+            text += f" To prevent it: {p.get('title')}."
+        if ns.get("verify"):
+            text += f" Verify: {ns['verify']} A human approves and runs any action."
         return {"incident": obj}, text, cites, bool(obj.get("needs_review"))
     return ({"prediction": obj}, f"{ident}: {obj['service']} at {RISK.get(obj['risk'], obj['risk'])} risk (score "
             f"{_num(obj['risk_score'], '.0f')}). {obj.get('explanation') or ''}", [ident], bool(obj.get("needs_review")))

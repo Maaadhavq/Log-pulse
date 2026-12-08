@@ -267,6 +267,30 @@ function buildEvidenceGraphSvg(inc, tl, orderedServices, onNodeClick) {
   return svg;
 }
 
+function nextStepsNodes(ns) {
+  const out = [];
+  (ns.fix || []).slice(0, 2).forEach((a, i) => {
+    out.push(el("div", { style: { fontSize: "0.86rem", marginTop: "6px" } }, [
+      el("strong", { text: `${i + 1}. ${a.action}` }),
+      el("div", { class: "muted", style: { fontSize: "0.8rem" },
+        text: `confidence ${a.confidence ?? "–"} · recovery ${a.recovery_time ?? "–"}${a.risk_of_action ? " · risk of acting: " + a.risk_of_action : ""}` }),
+    ]));
+  });
+  if ((ns.prevent || []).length) {
+    out.push(el("div", { style: { fontSize: "0.82rem", marginTop: "8px" } }, [
+      el("span", { class: "muted", text: "Prevent: " }), el("span", { text: ns.prevent[0].title }),
+    ]));
+  }
+  if (ns.verify) {
+    out.push(el("div", { style: { fontSize: "0.82rem", marginTop: "4px" } }, [
+      el("span", { class: "muted", text: "Verify: " }), el("span", { text: ns.verify }),
+    ]));
+  }
+  out.push(el("div", { class: "muted", style: { fontSize: "0.78rem", marginTop: "6px" },
+    text: ns.needs_review ? "Needs human review: no playbook pattern matched." : "Recommendation; a human approves and runs it." }));
+  return out;
+}
+
 export async function mount(root, ctx) {
   const { state } = ctx;
   const run = state.meta?.run;
@@ -439,8 +463,8 @@ export async function mount(root, ctx) {
         ]),
       ]),
       el("div", { class: "card" }, [
-        el("div", { class: "rca-eyebrow", text: "Next Steps" }),
-        el("div", { style: { fontSize: "0.86rem", marginTop: "4px" }, text: nextText }),
+        el("div", { class: "rca-eyebrow", text: "Next Steps: suggested solution" }),
+        ...(cx.next_steps ? nextStepsNodes(cx.next_steps) : [el("div", { style: { fontSize: "0.86rem", marginTop: "4px" }, text: nextText })]),
       ]),
     ]));
 

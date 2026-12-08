@@ -19,7 +19,7 @@ import re
 
 import pandas as pd
 
-from . import rca, llm, store
+from . import llm, rca, recommend, store
 
 PHRASE = {"max_latency_ms": "slow operations", "p95_latency_ms": "latency rise", "error_rate": "error spike",
           "rate_5xx": "5xx responses", "ram_pct": "memory pressure", "disk_pct": "disk pressure",
@@ -164,6 +164,31 @@ def evidence_graph(members: list[dict], mkeys: list[set], max_back: int = 3) -> 
     return {"nodes": nodes, "edges": edges}
 
 
+def next_steps(ctx, members: list[dict], services: list[str], root: str, diagnosis: dict) -> dict:
+    """Suggested solution for one incident: fix it now (playbook actions matched to the incident's own signals and
+    evidence lines), prevent it (Aarthi's prevention measures from the diagnosis) and how to verify. Recommendations
+    only: a human approves and runs every action."""
+    ranked = sorted(members, key=lambda m: -float(m.get("score") or 0))
+    signals = [s["metric"] for m in ranked for s in (m.get("signals") or []) if isinstance(s, dict) and s.get("metric")]
+    if len(services) > 1 and any(m["service"] != root for m in members):
+        signals.append("root_cause_other_service")
+    ev = _evidence_rows(ctx, [r for m in members for r in (m.get("evidence_line_nos") or [])[:10]])
+    text = " ".join(str(x) for x in ev["message"]) if not ev.empty else ""
+    # what actually went wrong (the signals) decides; words in the lines only help when no signal matched a pattern
+    fix = recommend.actions_for(signals, "")
+    if all(x.get("pattern") == "default" for x in fix):
+        fix = recommend.actions_for(signals, text)
+    fix = fix[:3]
+    prevention = diagnosis.get("prevention") or []
+    verify = next((p["verification"] for p in prevention if p.get("verification")), None)
+    if not verify:
+        verify = (f"{signals[0]} on {root} returns inside its normal band and no new anomaly appears in the next "
+                  f"windows" if signals else f"no new anomaly appears on {root} in the next windows")
+    return {"target": root, "fix": fix, "needs_review": all(a.get("pattern") == "default" for a in fix),
+            "prevent": [{k: p.get(k) for k in ("priority", "title", "action")} for p in prevention[:2]],
+            "verify": verify}
+
+
 def run(ctx) -> dict:
     ctx.con.execute("DELETE FROM incidents")
     a = ctx.q("SELECT * FROM anomalies WHERE NOT coalesce(is_normal_spike, false) ORDER BY window_start")
@@ -246,6 +271,7 @@ def run(ctx) -> dict:
         context["graph"] = evidence_graph(members, [keys[i] for i in idx])
         # what KIND of failure, with confidence and prevention measures (Aarthi's RCA rules, rca/)
         context["diagnosis"], _ = rca.diagnose(ctx, f"I-{n:03d}", members, (ctx.profile or {}).get("formats"))
+        context["next_steps"] = next_steps(ctx, members, services, root, context["diagnosis"])
         ambiguous = len({m["service"] for m in early}) > 1
         if zoom is None and zoom_budget > 0 and (conf < 0.7 or ambiguous):
             zoom_requests.append({"key": key, "incident": f"I-{n:03d}", "services": services,

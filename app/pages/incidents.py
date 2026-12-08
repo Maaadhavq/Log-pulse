@@ -109,6 +109,14 @@ with right:
     nxt = (f"{html.escape(act['action'])} (confidence {act.get('confidence')}, "
            f"{html.escape(str(act.get('recovery_time')))}). Recommendation, human approval required."
            if act.get("action") else "needs human review: no playbook action matched")
+    ns = cx.get("next_steps") or {}
+    if ns.get("fix"):
+        f0 = ns["fix"][0]
+        nxt = (f"<b>{html.escape(f0['action'])}</b> (confidence {f0.get('confidence')}, recovery "
+               f"{html.escape(str(f0.get('recovery_time')))})"
+               + (f"<br>Prevent: {html.escape(str(ns['prevent'][0].get('title')))}" if ns.get("prevent") else "")
+               + f"<br>Verify: {html.escape(str(ns.get('verify') or ''))}<br><span class='lp-muted'>"
+               + ("Needs human review." if ns.get("needs_review") else "A human approves and runs it.") + "</span>")
     ui.md(ui.tile_grid([
         f"<div class='lp-card'><div class='lp-rca-title'>Root cause</div>{html.escape(root)} is the earliest anomalous "
         f"component (confidence {float(i['confidence']):.2f}{', needs human review' if i.get('needs_review') else ''}).</div>",
